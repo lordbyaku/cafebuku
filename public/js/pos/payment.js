@@ -46,7 +46,7 @@ const Payment = {
         const lines = [];
         let method = methods[0].code, buf = '', fresh = true;
         const typeOf = code => (POS.idx.method[code] || {}).type === 'cash' ? 'cash' : 'noncash';
-        const icon = m => m.type === 'cash' ? 'fa-money-bill-wave' : m.code === 'qris' ? 'fa-qrcode' : /debit|credit|kartu/i.test(m.code + m.name) ? 'fa-credit-card' : m.code === 'compliment' ? 'fa-gift' : m.code === 'online' ? 'fa-mobile-screen' : 'fa-wallet';
+        const icon = m => m.type === 'cash' ? 'fa-money-bill-wave' : m.code === 'qris' ? 'fa-qrcode' : /debit|credit|kartu/i.test(m.code + m.name) ? 'fa-credit-card' : m.code === 'voucher' ? 'fa-ticket' : m.code === 'deposit' ? 'fa-clipboard-list' : m.code === 'exchange' ? 'fa-right-left' : m.code === 'compliment' ? 'fa-gift' : m.code === 'online' ? 'fa-mobile-screen' : 'fa-wallet';
 
         POS.modal({
             title: `Pembayaran · ${esc(o.order_no)}`, size: 'max-w-4xl', fill: true,
@@ -101,7 +101,11 @@ const Payment = {
             $('#py-remain').textContent = rp(s.remaining);
             $('#py-change').textContent = rp(s.change);
         };
-        $$('#py-methods [data-m]').forEach(b => b.onclick = () => {
+        $$('#py-methods [data-m]').forEach(b => b.onclick = async () => {
+            // Voucher / DP pre-order: cek saldo ke server, langsung jadi baris pembayaran sebesar min(saldo, sisa tagihan)
+            if (b.dataset.m === 'voucher' || b.dataset.m === 'deposit') return this.useStored(b.dataset.m, lines, remainingFor, () => {
+                method = (methods.find(m => !m.system) || methods[0]).code; buf = typeOf(method) === 'cash' ? '' : String(remainingFor(method)); fresh = true; draw();
+            });
             method = b.dataset.m; buf = typeOf(method) === 'cash' ? '' : String(remainingFor(method)); fresh = true; draw();
             if (method === 'exchange') { $('#py-ref').placeholder = 'Kode RET…'; $('#py-ref').focus(); } else $('#py-ref').placeholder = 'No. ref (opsional)';
         });
@@ -131,7 +135,9 @@ const Payment = {
             const payments = all.map(l => ({ method: l.method, name: (POS.idx.method[l.method] || {}).name, type: l.type, amount: l.amount, ref: l.ref || '' }));
             // Kredit tukar barang (dari retur): wajib kode RET…, dicek server saat online
             const ex = payments.filter(x => x.method === 'exchange');
-            if (ex.length && !POS.online) return errorDialog(new Error('Pembayaran dengan kredit tukar barang butuh koneksi internet'));
+            const sv = payments.filter(x => x.method === 'voucher' || x.method === 'deposit');
+            if ((ex.length || sv.length) && !POS.online) return errorDialog(new Error('Pembayaran dengan kredit tukar, voucher, atau DP pre-order butuh koneksi internet'));
+            if (sv.some(x => !x.ref)) return toast('Pilih ulang metode Voucher/DP untuk mengisi kodenya', 'error', 4000);
             if (ex.some(x => !/^RET/i.test(x.ref))) return toast('Isi kode kredit tukar (RET…) di kolom No. ref', 'error', 4000);
             $('#py-done').disabled = true;
             try {
@@ -139,7 +145,7 @@ const Payment = {
                 if ((POS.orders.get(o.id) || o).items.some(i => i.status === 'new')) await OrderView.send(POS.orders.get(o.id) || o, true);
                 const pay = { payments, shift_id: POS.shift ? POS.shift.id : null };
                 // tukar barang: langsung ke server agar kode kredit tervalidasi sebelum transaksi selesai
-                const paid = ex.length ? (await POS.execOnline('order.pay', o.id, pay)).order : await POS.exec('order.pay', o.id, pay, { keepCurrent: true });
+                const paid = ex.length || sv.length ? (await POS.execOnline('order.pay', o.id, pay)).order : await POS.exec('order.pay', o.id, pay, { keepCurrent: true });
                 Catalog.adjustLocal(paid);
                 POS.closeModal();
                 this.done(paid);
@@ -147,6 +153,29 @@ const Payment = {
         };
         buf = typeOf(method) === 'cash' ? '' : String(total);
         draw();
+    },
+
+    /** Pakai saldo voucher/DP: minta kode, cek saldo di server, tambah baris pembayaran. */
+    async useStored(kind, lines, remainingFor, after) {
+        if (!POS.online) return errorDialog(new Error('Voucher & DP pre-order butuh koneksi internet'));
+        const isV = kind === 'voucher';
+        const code = await promptDialog(isV ? 'Bayar dengan voucher' : 'Potong DP pre-order', { label: isV ? 'Kode voucher (scan/ketik)' : 'Nomor pre-order (PRE-…)', placeholder: isV ? 'XXXX-XXXX-XXXX' : 'PRE-', confirm: 'Cek saldo', validate: v => !v.trim() && 'Wajib diisi' });
+        if (!code) return;
+        try {
+            const { item } = await API.get(`/t/deposits/lookup?kind=${kind}&code=${encodeURIComponent(code.trim())}`);
+            const ref = isV ? item.code_fmt : item.doc_no;
+            if (isV && item.status !== 'active') throw new Error(`Voucher ${ref} sudah dibatalkan`);
+            if (isV && item.expired) throw new Error(`Voucher ${ref} kedaluwarsa sejak ${fmtDay(item.expires_on)}`);
+            if (!isV && !['open', 'ready'].includes(item.status)) throw new Error(`Pre-order ${ref} sudah ${item.status === 'done' ? 'selesai' : 'dibatalkan'}`);
+            if (!isV && item.outlet_id !== POS.outlet.id) throw new Error(`DP ${ref} tersimpan di outlet lain — ambil di outlet tempat memesan`);
+            if (lines.some(l => l.method === kind && l.ref === ref)) throw new Error('Kode ini sudah dipakai di pembayaran ini');
+            if (!(item.balance > 0)) throw new Error(`Saldo ${ref} sudah habis`);
+            const amt = Math.min(item.balance, remainingFor(kind));
+            if (!amt) return toast('Tagihan sudah terbayar penuh');
+            lines.push({ method: kind, type: 'noncash', amount: amt, ref });
+            toast(`${isV ? 'Voucher' : 'DP'} ${ref}: saldo ${rp(item.balance)} · dipakai ${rp(amt)}${item.balance > amt ? ' · sisa ' + rp(item.balance - amt) : ''}`, 'success', 5000);
+            after();
+        } catch (e) { errorDialog(e); }
     },
 
     done(o) {

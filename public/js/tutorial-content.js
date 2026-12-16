@@ -821,6 +821,42 @@
 
         // ---------------------------------------------------------------------------------
         {
+            id: 'deposits', icon: 'fa-ticket', title: 'Pre-order (DP) & voucher', roles: ['owner', 'manager', 'cashier'], minutes: 8,
+            desc: 'Pesan buku yang belum ada dengan DP, kabari saat datang, potong DP saat diambil; jual & pakai voucher/gift card.',
+            lessons: [
+                {
+                    title: 'Pre-order buku dengan DP', html: `
+                    ${where('Kasir → Order → Pre-order & Voucher → tab Pre-order')}
+                    <ol><li><b>Pre-order baru</b>: nama, no. HP/WA, judul (boleh belum ada di katalog), perkiraan harga & tanggal datang, DP + cara bayar. Bukti pre-order (PRE-…) tercetak.</li>
+                    <li>Pelanggan bisa <b>Tambah DP</b> kapan saja.</li>
+                    <li>Buku datang → <b>Barang datang</b> → kirim kabar lewat WhatsApp.</li>
+                    <li>Diambil → <b>Diambil &amp; bayar</b>: scan bukunya, Bayar → metode <b>DP Pre-order</b>, isi nomor PRE-…. DP dipotong otomatis, sisanya dibayar biasa.</li></ol>
+                    ${table(['Batal', 'Hasil'], [
+                        ['DP dikembalikan', 'Tunai keluar dari laci shift, atau non-tunai dicatat'],
+                        ['DP hangus', 'Sesuai kesepakatan; tercatat sebagai pendapatan lain-lain']
+                    ])}
+                    ${warn('DP bukan penjualan — baru menjadi penjualan saat buku diambil. DP hanya bisa dipotong di outlet tempat memesan. Kasir tanpa izin refund butuh PIN manager untuk membatalkan.')}`
+                },
+                {
+                    title: 'Voucher & gift card', html: `
+                    ${where('Kasir → Order → Pre-order & Voucher → tab Voucher · Back Office → Pre-order & Voucher')}
+                    ${table(['Jenis', 'Cara'], [
+                        ['<b>Gift card</b> (dibeli pelanggan)', 'Kasir → Jual voucher: nilai, untuk siapa, masa berlaku, cara bayar. Kode 12 karakter tercetak.'],
+                        ['<b>Voucher promo</b> (gratis dari toko)', 'Back Office → Pre-order & Voucher → Voucher promo; bisa banyak sekaligus untuk event.']
+                    ])}
+                    <ul><li>Bayar dengan metode <b>Voucher</b> → scan/ketik kode → saldo dicek dan dipotong. Sisa saldo bisa dipakai lagi kemudian, di outlet mana pun.</li>
+                    <li>Refund order yang dibayar voucher mengembalikan saldonya.</li>
+                    <li>Voucher kedaluwarsa atau dibatalkan otomatis ditolak.</li></ul>
+                    ${tip('Ringkasan di Back Office menampilkan total titipan pelanggan (DP + saldo voucher) — uang yang masih "milik" pelanggan.')}`
+                }
+            ],
+            quiz: [
+                { q: 'Pelanggan membayar DP Rp100.000 untuk buku pesanan. Kapan masuk penjualan?', o: ['Saat DP dibayar', 'Saat buku diambil & dibayar', 'Saat buku datang'], a: 1, e: 'DP adalah titipan pelanggan; penjualan diakui saat buku diambil dan DP dipotong lewat metode DP Pre-order.' }
+            ]
+        },
+
+        // ---------------------------------------------------------------------------------
+        {
             id: 'finance', icon: 'fa-scale-balanced', title: 'Keuangan per departemen', roles: ['owner', 'manager'], minutes: 8,
             desc: 'Laba-rugi Buku vs Kafe, biaya operasional, laporan terlaris, nilai persediaan, stok lambat.',
             lessons: [
@@ -999,6 +1035,8 @@
         ['"Tidak tersinkron" muncul setelah online', 'Operasi ditolak server (mis. order sudah dibayar di tablet lain). Baca pesannya; data di layar otomatis disesuaikan dengan server.'],
         ['Tidak bisa membuat outlet baru', 'Outlet baru hanya dibuat oleh admin (menu Superadmin → usaha → Outlet). Pemilik melengkapi alamat, pajak & struknya setelah outlet dibuat.'],
         ['Menu Konsinyasi / Bahan Baku Kafe tidak ada', 'Fiturnya dimatikan admin. Minta admin menyalakannya di Superadmin → usaha → Fitur.'],
+        ['Jenis supplier tidak bisa diubah', 'Masih ada judul, PO terbuka, atau penjualan titipan belum di-settle yang memakai jenis lama. Pilih "Beli putus & konsinyasi" (Keduanya), atau selesaikan/pindahkan dulu.'],
+        ['Voucher/DP ditolak saat bayar', 'Kode salah, saldo kurang, voucher kedaluwarsa/dibatalkan, atau DP milik outlet lain. Fitur ini butuh koneksi internet.'],
         ['Supplier tidak muncul di pilihan PO/penerimaan', 'Jenis supplier tidak cocok dengan jenis barang. Ubah Jenis supplier menjadi Konsinyasi atau Keduanya di tab Supplier.'],
         ['Banner merah "Langganan berakhir"', 'Hubungi admin ReLa untuk perpanjangan. Laporan tetap bisa dibuka, transaksi baru tidak bisa dibuat.'],
         ['Struk tidak tercetak otomatis', 'Cetak otomatis hanya untuk printer thermal (Web Serial/BLE/RawBT). Dengan Print browser, tekan tombol Cetak.'],

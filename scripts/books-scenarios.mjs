@@ -421,6 +421,100 @@ await t('H2 promo penerbit: harga diskon & harga coret dari server', async () =>
     expectOk(await one(K1, op('order.void', id, { reason: 'uji' })));
 });
 
+// ---------------------------------------------------------------- pre-order (DP) & voucher
+const APV2 = { approval: { staff_id: sMgr2.id, pin: '654321' } };
+const pAtlas = await prod({ name: 'Atlas Langka', publisher: 'Penerbit Atlas', category_id: pc('Nonfiksi').id, price: 150000 });
+const pPeta = await prod({ name: 'Peta Kuno', publisher: 'Penerbit Atlas', category_id: pc('Nonfiksi').id, price: 60000 });
+await ok('POST', '/t/stock-docs/grn', { outlet_id: o2.id, supplier_id: supOwned.id, items: [{ product_id: pAtlas.id, qty: 2, cost: 90000 }, { product_id: pPeta.id, qty: 5, cost: 30000 }] }, U);
+await ok('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: supOwned.id, items: [{ product_id: pPeta.id, qty: 5, cost: 30000 }] }, U);
+let seq = 100;
+async function sell(K, outletShift, product, qty, payments) {
+    const id = randomUUID();
+    expectOk(await one(K, op('order.open', id, { id, order_no: 'PV-' + (seq++), channel: 'take_away' })));
+    expectOk(await one(K, op('order.add_items', id, { items: [{ id: randomUUID(), product_id: product.id, name: 'x', price: 1, qty }] })));
+    return one(K, op('order.pay', id, { payments, shift_id: outletShift }));
+}
+let pre;
+await t('I1 pre-order: DP tunai + tambah DP, barang datang, diambil di outlet yang sama dengan potong DP', async () => {
+    pre = (await ok('POST', '/t/preorders', { id: randomUUID(), customer_name: 'Bu Rina', phone: '0812000111', items: [{ title: 'Atlas Langka', qty: 1, price: 150000 }], deposit: 50000, method: 'cash', shift_id: sh2 }, K2)).item;
+    assert.match(pre.doc_no, /^PRE-\d{4}-\d{4}$/);
+    assert.equal(pre.balance, 50000);
+    await fail('GET', `/t/deposits/lookup?kind=deposit&code=${pre.doc_no}`, null, K1, 403); // kasir outlet lain
+    await fail('POST', '/t/preorders', { customer_name: 'X', phone: '1', items: [{ title: 'A', qty: 1, price: 10000 }], deposit: 20000, method: 'qris' }, K2, 400); // DP > total
+    pre = (await ok('POST', `/t/preorders/${pre.id}/deposit`, { id: randomUUID(), amount: 30000, method: 'qris' }, K2)).item;
+    assert.equal(pre.balance, 80000);
+    assert.equal((await ok('POST', `/t/preorders/${pre.id}/status`, { status: 'ready' }, K2)).item.status, 'ready');
+    // pengambilan: DP 80.000 + tunai 70.000
+    const r = expectOk(await sell(K2, sh2, pAtlas, 1, [{ method: 'deposit', amount: 80000, ref: pre.doc_no }, { method: 'cash', amount: 70000 }]));
+    assert.equal(r.order.totals.total, 150000);
+    const after = (await ok('GET', `/t/deposits/lookup?kind=deposit&code=${pre.doc_no}`, null, K2)).item;
+    assert.equal(after.status, 'done'); assert.equal(after.balance, 0); assert.equal(after.order_no, r.order.order_no);
+    expectCode(await sell(K2, sh2, pPeta, 1, [{ method: 'deposit', amount: 10000, ref: pre.doc_no }, { method: 'cash', amount: 50000 }]), 'deposit_invalid');
+    const sum = await ok('GET', '/t/deposits/summary', null, U);
+    assert.equal(sum.preorder.balance, 0);
+    assert.equal(sum.periods.find(x => x.kind === 'preorder' && x.type === 'in').amount, 80000);
+});
+await t('I2 batal pre-order: kasir butuh PIN manager, DP tunai dikembalikan dari laci; shift menghitung DP', async () => {
+    const p2 = (await ok('POST', '/t/preorders', { id: randomUUID(), customer_name: 'Pak Budi', phone: '0812000222', items: [{ title: 'Ensiklopedia Lama', qty: 1 }], deposit: 20000, method: 'cash', shift_id: sh2 }, K2)).item;
+    const r = await call('POST', `/t/preorders/${p2.id}/cancel`, { reason: 'tidak tersedia', mode: 'refund', method: 'cash', shift_id: sh2 }, K2);
+    assert.equal(r.status, 403); assert.equal(r.data.code, 'approval_required');
+    const c = (await ok('POST', `/t/preorders/${p2.id}/cancel`, { reason: 'tidak tersedia', mode: 'refund', method: 'cash', shift_id: sh2, ...APV2 }, K2)).item;
+    assert.equal(c.status, 'cancelled'); assert.equal(c.cancel_mode, 'refund');
+    const p3 = (await ok('POST', '/t/preorders', { customer_name: 'Bu Sari', phone: '0812000333', items: [{ title: 'Novel X', qty: 1 }], deposit: 15000, method: 'qris' }, K2)).item;
+    assert.equal((await ok('POST', `/t/preorders/${p3.id}/cancel`, { reason: 'tidak jadi', mode: 'forfeit' }, U)).item.cancel_mode, 'forfeit');
+    await fail('POST', '/t/preorders', { customer_name: 'Tunai BO', phone: '1', items: [{ title: 'A' }], deposit: 5000, method: 'cash', outlet_id: o2.id }, U, 400); // tunai hanya dari kasir
+    const res = expectOk(await one(K2, op('shift.close', null, { shift_id: sh2, closing_cash: 0 })));
+    const s = res.shift.summary;
+    assert.equal(s.deposit_cash_in, 50000 + 20000);
+    assert.equal(s.deposit_cash_out, 20000);
+    assert.equal(s.expected_cash, 300000 + s.cash_sales + s.cash_in - s.cash_out - s.refund_cash - s.return_cash + s.deposit_cash_in - s.deposit_cash_out);
+});
+let sh1b;
+await t('I3 voucher: jual tunai, pakai bertahap di outlet lain, saldo kurang ditolak, refund order mengembalikan saldo', async () => {
+    sh1b = randomUUID();
+    expectOk(await one(K1, op('shift.open', null, { shift_id: sh1b, opening_cash: 100000 })));
+    const sh2b = randomUUID();
+    expectOk(await one(K2, op('shift.open', null, { shift_id: sh2b, opening_cash: 0 })));
+    const g = (await ok('POST', '/t/gift-cards', { id: randomUUID(), kind: 'gift', amount: 100000, method: 'cash', shift_id: sh2b, customer_name: 'Hadiah Dina' }, K2)).items[0];
+    assert.equal(g.code.length, 12);
+    await fail('POST', '/t/gift-cards', { kind: 'promo', amount: 10000 }, K2, 403); // promo hanya Back Office
+    const r1 = expectOk(await sell(K1, sh1b, pPeta, 1, [{ method: 'voucher', amount: 60000, ref: g.code_fmt.toLowerCase() }]));
+    assert.equal((await ok('GET', `/t/deposits/lookup?kind=voucher&code=${g.code}`, null, K1)).item.balance, 40000);
+    expectCode(await sell(K1, sh1b, pPeta, 1, [{ method: 'voucher', amount: 60000, ref: g.code }]), 'voucher_invalid');
+    expectOk(await sell(K1, sh1b, pPeta, 1, [{ method: 'voucher', amount: 40000, ref: g.code }, { method: 'qris', amount: 20000 }]));
+    assert.equal((await ok('GET', `/t/deposits/lookup?kind=voucher&code=${g.code}`, null, K1)).item.balance, 0);
+    expectOk(await one(K1, op('order.refund', r1.order.id, { reason: 'batal', ...APV })));
+    assert.equal((await ok('GET', `/t/deposits/lookup?kind=voucher&code=${g.code}`, null, K1)).item.balance, 60000);
+    const v = (await ok('POST', `/t/gift-cards/${g.code}/void`, { reason: 'diuangkan', refund: true, method: 'transfer' }, U)).item;
+    assert.equal(v.status, 'void'); assert.equal(v.balance, 0);
+    expectCode(await sell(K1, sh1b, pPeta, 1, [{ method: 'voucher', amount: 10000, ref: g.code }, { method: 'cash', amount: 50000 }]), 'voucher_invalid');
+});
+await t('I4 voucher promo (Back Office): banyak sekaligus, kedaluwarsa ditolak, saklar fitur admin', async () => {
+    const promo = (await ok('POST', '/t/gift-cards', { kind: 'promo', amount: 25000, count: 3, outlet_id: o1.id, customer_name: 'Bazar Buku' }, U)).items;
+    assert.equal(promo.length, 3);
+    assert.equal(new Set(promo.map(x => x.code)).size, 3);
+    const old = (await ok('POST', '/t/gift-cards', { kind: 'promo', amount: 25000, outlet_id: o1.id, expires_on: '2020-01-01' }, U)).items[0];
+    expectCode(await sell(K1, sh1b, pPeta, 1, [{ method: 'voucher', amount: 25000, ref: old.code }, { method: 'cash', amount: 35000 }]), 'voucher_invalid');
+    await ok('PUT', `/admin/tenants/${tid}/features`, { features: { giftcard: false, preorder: false } }, A);
+    assert.equal((await call('POST', '/t/gift-cards', { kind: 'promo', amount: 10000, outlet_id: o1.id }, U)).data.code, 'feature_disabled');
+    assert.equal((await call('GET', '/t/preorders', null, U)).data.code, 'feature_disabled');
+    const boot = await ok('GET', '/t/bootstrap', null, K1);
+    assert.ok(!boot.payment_methods.some(m => m.code === 'voucher' || m.code === 'deposit'), 'metode bayar tersembunyi');
+    await ok('PUT', `/admin/tenants/${tid}/features`, { features: { giftcard: true, preorder: true } }, A);
+    const boot2 = await ok('GET', '/t/bootstrap', null, K2);
+    assert.ok(boot2.payment_methods.some(m => m.code === 'deposit') && boot2.payment_methods.some(m => m.code === 'voucher'));
+});
+await t('I5 ubah jenis supplier di tengah jalan: ditolak bila masih dipakai, Keduanya selalu aman', async () => {
+    const r = await call('PATCH', `/t/suppliers/${supConsign.id}`, { kind: 'regular' }, U);
+    assert.equal(r.status, 400); assert.equal(r.data.code, 'supplier_kind_in_use');
+    const r2 = await call('PATCH', `/t/suppliers/${supOwned.id}`, { kind: 'consign' }, U);
+    assert.equal(r2.data.code, 'supplier_kind_in_use');
+    assert.equal((await ok('PATCH', `/t/suppliers/${supConsign.id}`, { kind: 'both' }, U)).item.kind, 'both');
+    await ok('POST', '/t/stock-docs/po', { outlet_id: o1.id, supplier_id: supConsign.id, items: [{ product_id: pNovel.id, qty: 1, cost: 1000 }] }, U);
+    const fresh = (await ok('POST', '/t/suppliers', { name: 'Supplier Baru' }, U)).item;
+    assert.equal((await ok('PATCH', `/t/suppliers/${fresh.id}`, { kind: 'consign' }, U)).item.kind, 'consign');
+});
+
 // ---------------------------------------------------------------- hasil
 console.log('\n');
 const failed = results.filter(r => !r.ok);

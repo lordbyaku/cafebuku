@@ -59,7 +59,7 @@ const BO = {
             ['UTAMA'], ['dashboard', 'fa-chart-line', 'Dashboard'], ['transactions', 'fa-receipt', 'Transaksi'], ['reports', 'fa-file-lines', 'Laporan Penjualan'], ['finance', 'fa-scale-balanced', 'Keuangan Departemen'],
             ...(books ? [['TOKO BUKU'], ['books', 'fa-book', 'Katalog Buku'], ['bookstock', 'fa-boxes-stacked', 'Stok & Pembelian'], ['consign', 'fa-handshake', 'Konsinyasi'], ['bookreports', 'fa-chart-column', 'Laporan Buku']] : []),
             ...(cafe ? [['KAFE'], ['menu', 'fa-utensils', 'Menu & Harga'], ['inventory', 'fa-wheat-awn', 'Bahan Baku Kafe']] : []),
-            ['PELANGGAN'], ['marketing', 'fa-tags', 'Promo & Pelanggan'],
+            ['PELANGGAN'], ['marketing', 'fa-tags', 'Promo & Pelanggan'], ...(this.has('preorder') || this.has('giftcard') ? [['deposits', 'fa-ticket', 'Pre-order & Voucher']] : []),
             ['OUTLET'], ['outlets', 'fa-store', this.has('tables') ? 'Outlet & Meja' : 'Outlet'], ['devices', 'fa-tablet-screen-button', 'Perangkat'], ['staff', 'fa-users', 'Staff & Akses'],
             ['LAINNYA'], ['settings', 'fa-gear', 'Pengaturan'], ['tutorial', 'fa-graduation-cap', 'Panduan & Training', '/tutorial.html']
         ].filter(n => !this.PAGE_FEATURE[n[0]] || this.has(this.PAGE_FEATURE[n[0]][0]));

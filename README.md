@@ -66,9 +66,15 @@ Data demo (Toko Utama buku+kafe, Cabang 1 buku saja, 10.000+ judul, transaksi ha
 6. `npm run deploy`, lalu buka domain itu dan lakukan penyiapan pertama (akun pemilik).
 7. Admin: `npx wrangler secret put SUPERADMIN_EMAILS` → isi email admin (boleh email akun pemilik; beberapa email dipisah koma). Email admin **tidak** ditulis di `wrangler.jsonc` karena repo bisa publik. Setelah itu akun tersebut logout lalu login lagi agar menu **Superadmin** muncul.
 
+### Pre-order (DP) & voucher
+- **Pre-order**: kasir → Order → *Pre-order & Voucher* — pesan judul yang belum ada (boleh di luar katalog) dengan DP, tambah DP, tandai datang + kabar WhatsApp, diambil dengan metode bayar sistem **DP Pre-order** (nomor `PRE-YYMM-####`). Batal: DP dikembalikan atau hangus (PIN manager untuk kasir). DP hanya dipotong di outlet tempat memesan.
+- **Voucher / gift card**: dijual di kasir (kode acak 12 karakter, saldo bisa dipakai bertahap di semua outlet, masa berlaku); voucher promo gratis (banyak sekaligus) dari Back Office. Bayar dengan metode sistem **Voucher**; refund order mengembalikan saldo.
+- **Akuntansi**: DP & penjualan voucher = titipan pelanggan (tabel `deposit_moves`), **bukan** penjualan; pendapatan diakui saat dipakai bayar. Tunai DP/voucher masuk/keluar laci dan ikut "kas seharusnya" shift. Back Office → *Pre-order & Voucher* → Ringkasan menampilkan saldo titipan & mutasi.
+- Keduanya bisa dinyalakan/dimatikan admin (fitur `preorder` & `giftcard`). Semua aksi butuh koneksi internet.
+
 ### Peran admin
 - Hanya admin yang **membuat outlet baru** dan **mengaktifkan/menonaktifkan outlet** (Superadmin → usaha → Outlet). Pemilik tetap mengatur alamat, pajak, struk, meja, dsb. di Back Office → Outlet.
-- Admin **menyalakan/mematikan fitur** per usaha (Superadmin → usaha → Fitur): Konsinyasi, Bahan Baku Kafe & resep, Layar Dapur, Paket Promo, Pesan mandiri, dsb. Fitur yang mati tertutup di menu dan ditolak server.
+- Admin **menyalakan/mematikan fitur** per usaha (Superadmin → usaha → Fitur): Pre-order (DP), Voucher & gift card, Konsinyasi, Bahan Baku Kafe & resep, Layar Dapur, Paket Promo, Pesan mandiri, dsb. Fitur yang mati tertutup di menu dan ditolak server.
 - Lokal: isi `SUPERADMIN_EMAILS` di `.dev.vars`; skrip skenario/demo membuat akun admin lokal lewat `node scripts/superadmin.mjs <email> --local`.
 
 Catatan: aplikasi ini memakai Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`, dan cache service worker `relapos-buku-*`, sehingga tidak bercampur dengan ReLa POS walau di akun Cloudflare yang sama. Setelah dipakai, **jangan mengganti** nama Worker (data Durable Object terikat ke Worker), nama IndexedDB `relapos`, maupun salt HKDF di `src/lib/crypto.js`.

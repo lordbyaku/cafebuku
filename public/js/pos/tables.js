@@ -166,10 +166,13 @@ const OrdersView = {
         const el = $('#view-orders');
         const open = [...POS.orders.values()].sort((a, b) => a.opened_at - b.opened_at);
         el.innerHTML = `<div class="h-full flex flex-col p-4"><div class="flex items-center gap-2 mb-4"><div class="inline-flex bg-stone-200/70 rounded-xl p-1"><button data-tab="open" class="tab ${this.tab === 'open' ? 'active' : ''}">Order terbuka (${open.length})</button><button data-tab="history" class="tab ${this.tab === 'history' ? 'active' : ''}">Riwayat hari ini</button></div>
-            ${POS.outlet.has_books && (POS.can('refund') || POS.can('pay')) ? '<button id="ov-return" class="btn-outline ml-auto"><i class="fas fa-rotate-left"></i>Retur / Tukar</button>' : ''}
-            <button id="ov-new" class="btn-primary ${POS.outlet.has_books ? '' : 'ml-auto'}"><i class="fas fa-plus"></i>Order baru</button></div><div id="ov-body" class="flex-1 overflow-y-auto thin-scroll"></div></div>`;
+            <span class="ml-auto"></span>
+            ${Deposits.available() && POS.can('pay') ? '<button id="ov-deposit" class="btn-outline"><i class="fas fa-clipboard-list"></i>Pre-order & Voucher</button>' : ''}
+            ${POS.outlet.has_books && (POS.can('refund') || POS.can('pay')) ? '<button id="ov-return" class="btn-outline"><i class="fas fa-rotate-left"></i>Retur / Tukar</button>' : ''}
+            <button id="ov-new" class="btn-primary"><i class="fas fa-plus"></i>Order baru</button></div><div id="ov-body" class="flex-1 overflow-y-auto thin-scroll"></div></div>`;
         $$('[data-tab]', el).forEach(b => b.onclick = () => { this.tab = b.dataset.tab; this.render(); });
         const rt = $('#ov-return'); if (rt) rt.onclick = () => Returns.start();
+        const dp = $('#ov-deposit'); if (dp) dp.onclick = () => Deposits.open();
         $('#ov-new').onclick = () => OrderView.newOrder();
         const body = $('#ov-body');
         if (this.tab === 'open') {

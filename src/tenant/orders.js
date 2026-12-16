@@ -7,6 +7,7 @@ import { businessDate, localHour } from '../lib/time.js';
 import { parseJson, requireOutlet, requirePerm, can, licenseWritable, actorName, scopeOutlets, staffPerms, features } from './base.js';
 import { getOutlet, channels, paymentMethods, settings, audit, verifyStaffPin, activePromos, menuData } from './master.js';
 import { openApprovalProof } from './approval.js';
+import { redeemDeposits, restoreDeposits, shiftDeposits } from './deposits.js';
 import { attentionFor } from './attention.js';
 import { retailCtx, priceProduct, checkStockOnPay, retailOnPaid, retailOnRefund, reverseConsign, returnPart, moveStock } from './retail-core.js';
 
@@ -439,8 +440,10 @@ function shiftSummary(t, shift) {
     const mv = t.db.all('SELECT type, SUM(amount) AS amount, COUNT(*) AS n FROM cash_movements WHERE shift_id = ? GROUP BY type', shift.id);
     const m = Object.fromEntries(mv.map(r => [r.type, r]));
     const cashIn = m.in ? m.in.amount : 0, cashOut = m.out ? m.out.amount : 0;
-    const expected = shift.opening_cash + cashSales + cashIn - cashOut - refundCash - ret.cash;
-    return { trx, total, by_method: byMethod, by_dept: byDept, cash_sales: cashSales, cash_in: cashIn, cash_out: cashOut, no_sale: m.no_sale ? m.no_sale.n : 0, refund_cash: refundCash, refunds: refunded.length, return_cash: ret.cash, returns: ret.n, discounts, void_items: voidItems, expected_cash: expected };
+    // DP pre-order & penjualan voucher: uang titipan pelanggan (bukan penjualan) tetapi tunainya ada di laci
+    const dep = shiftDeposits(t, shift.id);
+    const expected = shift.opening_cash + cashSales + cashIn - cashOut - refundCash - ret.cash + dep.cash_in - dep.cash_out;
+    return { trx, total, by_method: byMethod, by_dept: byDept, cash_sales: cashSales, cash_in: cashIn, cash_out: cashOut, deposit_cash_in: dep.cash_in, deposit_cash_out: dep.cash_out, deposit_in: dep.all_in, no_sale: m.no_sale ? m.no_sale.n : 0, refund_cash: refundCash, refunds: refunded.length, return_cash: ret.cash, returns: ret.n, discounts, void_items: voidItems, expected_cash: expected };
 }
 
 /** Tutup shift (dari tablet mana pun di outlet itu, atau dari Back Office). */
@@ -602,6 +605,8 @@ function applyOrderOp(t, a, op, approval, events) {
                 }
                 if (r) t.db.exec('UPDATE sale_returns SET used = MIN(amount, used + ?), used_order_id = ? WHERE id = ?', Math.round(Number(p.amount)), order.id, r.id);
             }
+            // Voucher / gift card & DP pre-order: saldo dicek & dipotong
+            redeemDeposits(t, a, op, order, payload.payments, outletId, at);
             // Shift dari tablet divalidasi: milik outlet ini & masih buka. Shift yang sudah ditutup (mis. ditutup paksa dari
             // Back Office saat tablet offline) → uang masuk ke shift yang sedang buka, agar tidak hilang dari hitungan kas.
             if (payload.shift_id) {
@@ -666,6 +671,7 @@ function applyOrderOp(t, a, op, approval, events) {
         const today = businessDate(now(), outlet.tz_offset_min, outlet.day_cutoff_hour);
         next.refund_date = today;
         retailOnRefund(t, next, a);
+        restoreDeposits(t, a, next);
         addSales(t, next, -1, today, costByItem, { consign_sales: next.consign_sales || 0, consign_share: next.consign_share || 0 });
         audit(t, outletId, 'refund', next.order_no, a, { reason: next.refund_reason, total: next.totals.total + (next.rounding || 0), approved_by: approval ? approval.name : null, approval_offline: approval && approval.offline ? true : undefined });
     }
@@ -687,6 +693,7 @@ function returnItems(t, a, op, order, ctx, approval, events) {
     const methods = Object.fromEntries(paymentMethods(t).map(m => [m.code, m]));
     const method = String(p.method || 'cash');
     if (!methods[method]) throw OpError('payment_invalid', 'Cara pengembalian tidak dikenal');
+    if (method === 'voucher' || method === 'deposit') throw OpError('payment_invalid', 'Pengembalian retur tidak bisa ke voucher/DP — pilih tunai, non-tunai, atau kredit tukar');
     const id = OrderOps.SAFE_ID.test(String(p.return_id || '')) ? String(p.return_id) : null;
     if (!id) throw OpError('invalid', 'ID retur wajib');
     if (t.db.one('SELECT id FROM sale_returns WHERE id = ?', id)) throw OpError('duplicate', 'Retur ini sudah tercatat');

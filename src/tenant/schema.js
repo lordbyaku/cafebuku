@@ -573,6 +573,67 @@ export const MIGRATIONS = [
          AND EXISTS (SELECT 1 FROM products p WHERE p.supplier_id = suppliers.id AND p.ownership = 'owned') THEN 'both'
         WHEN EXISTS (SELECT 1 FROM products p WHERE p.supplier_id = suppliers.id AND p.ownership = 'consign') THEN 'consign'
         ELSE 'regular' END;
+    `,
+    // v8 — pre-order buku dengan DP & voucher/gift card. Uang titipan pelanggan (bukan penjualan) dicatat di deposit_moves.
+    `
+    CREATE TABLE IF NOT EXISTS gift_cards (
+        code TEXT PRIMARY KEY,
+        kind TEXT NOT NULL DEFAULT 'gift' CHECK (kind IN ('gift','promo')),
+        outlet_id INTEGER,
+        amount INTEGER NOT NULL,
+        balance INTEGER NOT NULL,
+        customer_name TEXT DEFAULT '',
+        phone TEXT DEFAULT '',
+        note TEXT DEFAULT '',
+        expires_on TEXT,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','void')),
+        by_name TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS preorders (
+        id TEXT PRIMARY KEY,
+        doc_no TEXT NOT NULL UNIQUE,
+        outlet_id INTEGER NOT NULL,
+        customer_name TEXT NOT NULL,
+        phone TEXT DEFAULT '',
+        items TEXT NOT NULL DEFAULT '[]',
+        total INTEGER NOT NULL DEFAULT 0,
+        deposit INTEGER NOT NULL DEFAULT 0,
+        used INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','ready','done','cancelled')),
+        due_date TEXT,
+        note TEXT DEFAULT '',
+        order_id TEXT,
+        order_no TEXT,
+        cancel_mode TEXT,
+        cancel_reason TEXT,
+        by_name TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_preorders_status ON preorders(status, outlet_id);
+    CREATE TABLE IF NOT EXISTS deposit_moves (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        ref TEXT NOT NULL,
+        outlet_id INTEGER,
+        type TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        method TEXT,
+        method_type TEXT,
+        shift_id TEXT,
+        order_id TEXT,
+        order_no TEXT,
+        business_date TEXT NOT NULL,
+        by_name TEXT,
+        note TEXT DEFAULT '',
+        created_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_dmoves_shift ON deposit_moves(shift_id);
+    CREATE INDEX IF NOT EXISTS idx_dmoves_ref ON deposit_moves(kind, ref);
+    CREATE INDEX IF NOT EXISTS idx_dmoves_order ON deposit_moves(order_id);
+    CREATE INDEX IF NOT EXISTS idx_dmoves_date ON deposit_moves(business_date, outlet_id);
     `
 ];
 
@@ -600,7 +661,10 @@ export const DEFAULT_PAYMENT_METHODS = [
     { code: 'ar', name: 'Piutang', type: 'noncash', active: false },
     { code: 'compliment', name: 'Kompliment', type: 'noncash', active: true },
     // Kredit dari retur barang (tukar barang) — dipakai otomatis oleh fitur Tukar, bukan dipilih manual
-    { code: 'exchange', name: 'Tukar barang', type: 'noncash', active: true, system: true }
+    { code: 'exchange', name: 'Tukar barang', type: 'noncash', active: true, system: true },
+    // Voucher / gift card & DP pre-order — saldo dicek server (kode di kolom No. ref)
+    { code: 'voucher', name: 'Voucher', type: 'noncash', active: true, system: true },
+    { code: 'deposit', name: 'DP Pre-order', type: 'noncash', active: true, system: true }
 ];
 
 export const DEFAULT_SETTINGS = {

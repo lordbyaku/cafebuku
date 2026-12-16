@@ -37,7 +37,21 @@ export function getOutlet(t, id) {
 }
 
 export const channels = t => t.db.getMeta('channels', DEFAULT_CHANNELS);
-export const paymentMethods = t => t.db.getMeta('payment_methods', DEFAULT_PAYMENT_METHODS);
+const SYSTEM_METHODS = DEFAULT_PAYMENT_METHODS.filter(m => m.system);
+/** Metode bayar tersimpan + metode sistem (Tukar barang, Voucher, DP Pre-order) yang selalu ada & tidak bisa diubah. */
+export const paymentMethods = t => {
+    const list = t.db.getMeta('payment_methods', DEFAULT_PAYMENT_METHODS).map(m => {
+        const s = SYSTEM_METHODS.find(x => x.code === m.code);
+        return s ? { ...m, type: 'noncash', system: true } : m;
+    });
+    for (const s of SYSTEM_METHODS) if (!list.some(m => m.code === s.code)) list.push(s);
+    return list;
+};
+/** Metode bayar untuk kasir: metode sistem mengikuti fitur & jenis outlet. */
+const posMethods = (t, outlet) => {
+    const f = features(t);
+    return paymentMethods(t).filter(m => m.active && (m.code !== 'voucher' || f.giftcard) && (m.code !== 'deposit' || (f.preorder && outlet.has_books)) && (m.code !== 'exchange' || outlet.has_books));
+};
 export const settings = t => ({ ...DEFAULT_SETTINGS, ...t.db.getMeta('settings', {}) });
 
 function hasCol(t, table, col) {
@@ -177,7 +191,29 @@ const RESOURCES = {
             discount_mode: { type: 'str', enum: ['store', 'proportional'], default: 'store' },
             is_active: { type: 'bool', default: 1 }
         },
-        clean(d) { if (d.consign_scheme === 'percent_revenue' && d.consign_value > 100) throw bad('Persen hak supplier maksimal 100'); return d; }
+        clean(d, t, cur) {
+            if (d.consign_scheme === 'percent_revenue' && d.consign_value > 100) throw bad('Persen hak supplier maksimal 100');
+            // Ubah jenis di tengah jalan: tolak bila masih ada judul/PO yang bergantung pada jenis lama
+            if (cur && d.kind && d.kind !== cur.kind) {
+                const stop = [];
+                if (d.kind === 'regular') {
+                    const n = t.db.val("SELECT COUNT(*) FROM products WHERE supplier_id = ? AND ownership = 'consign'", cur.id);
+                    const pend = t.db.val("SELECT COUNT(*) FROM consign_ledger WHERE supplier_id = ? AND status = 'pending'", cur.id);
+                    if (n) stop.push(`${n} judul titipan masih terhubung ke supplier ini`);
+                    if (pend) stop.push(`${pend} penjualan titipan belum di-settle`);
+                    const po = t.db.val("SELECT COUNT(*) FROM stock_docs WHERE type = 'po' AND supplier_id = ? AND ownership = 'consign' AND status IN ('ordered','partial')", cur.id);
+                    if (po) stop.push(`${po} PO titipan masih terbuka`);
+                }
+                if (d.kind === 'consign') {
+                    const n = t.db.val("SELECT COUNT(*) FROM products WHERE supplier_id = ? AND ownership = 'owned'", cur.id);
+                    const po = t.db.val("SELECT COUNT(*) FROM stock_docs WHERE type = 'po' AND supplier_id = ? AND ownership = 'owned' AND status IN ('ordered','partial')", cur.id);
+                    if (n) stop.push(`${n} judul beli putus masih memakai supplier ini`);
+                    if (po) stop.push(`${po} PO beli putus masih terbuka`);
+                }
+                if (stop.length) throw bad(`Jenis supplier "${cur.name}" belum bisa diubah: ${stop.join('; ')}. Pilih "Beli putus & konsinyasi" (Keduanya) agar semuanya tetap berjalan, atau selesaikan/pindahkan dulu.`, 'supplier_kind_in_use');
+            }
+            return d;
+        }
     },
     'product-categories': {
         table: 'product_categories', perm: 'inventory', order: 'sort, name',
@@ -285,7 +321,7 @@ function registerCrud(router, name, res) {
         checkWrite(a, row, t);
         let d = pick(await readJson(req), res.spec, { partial: true });
         if (res.outletScoped && d.outlet_id !== undefined && Number(d.outlet_id) !== row.outlet_id) throw bad('Outlet tidak bisa diubah');
-        if (res.clean) d = res.clean(d, t);
+        if (res.clean) d = res.clean(d, t, row);
         const out = t.db.update(table, row.id, d);
         return { item: parseJson(out, jsonCols) };
     });
@@ -420,7 +456,7 @@ function bootstrap(t, a, outletId) {
         license: a.lic,
         outlet,
         channels: channels(t).filter(c => c.active),
-        payment_methods: paymentMethods(t).filter(m => m.active),
+        payment_methods: posMethods(t, outlet),
         settings: settings(t),
         categories: outlet.has_cafe ? t.db.all('SELECT * FROM categories WHERE is_active = 1 ORDER BY sort, name') : [],
         // Toko Buku: katalog lengkap disinkron terpisah (/catalog) ke IndexedDB tablet

@@ -418,6 +418,16 @@ if (today === ymd(16)) {
             notes.push(`Settlement ${s.name}: Rp${Number(st.total_supplier).toLocaleString('id-ID')} untuk supplier ${pay ? '(dibayar)' : '(draf)'}`);
         } catch (e) { notes.push(`Settlement ${s.name}: ${e.message.slice(0, 120)}`); }
     }
+    // pre-order dengan DP (kasir Toko Utama & Cabang 1) dan voucher
+    try {
+        const pU = (await call('POST', '/t/preorders', { id: randomUUID(), customer_name: 'Ibu Laras', phone: '081200004401', items: [{ title: 'Sejarah Kopi Nusantara (edisi hard cover)', author: 'Penerbit luar', qty: 1, price: 245000 }], due_date: ymd(23), deposit: 100000, method: 'cash', shift_id: sh && sh.id }, H)).item;
+        const hC = T[oC.id].H;
+        const pC = (await call('POST', '/t/preorders', { id: randomUUID(), customer_name: 'Raka (komunitas baca)', phone: '081200004402', items: [{ title: 'Seri Fantasi Lengkap 1–5', qty: 1, price: 450000 }, { title: 'Peta Dunia Lipat', qty: 2, price: 35000 }], due_date: ymd(20), deposit: 200000, method: 'qris' }, hC)).item;
+        await call('POST', `/t/preorders/${pC.id}/status`, { status: 'ready' }, hC);
+        const g = (await call('POST', '/t/gift-cards', { id: randomUUID(), kind: 'gift', amount: 200000, method: 'cash', shift_id: sh && sh.id, customer_name: 'Kado ulang tahun Dita' }, H)).items[0];
+        const promo = (await call('POST', '/t/gift-cards', { kind: 'promo', amount: 25000, count: 5, outlet_id: oU.id, customer_name: 'Bazar Buku Desember', expires_on: ymd(31) }, U)).items;
+        notes.push(`Pre-order ${pU.doc_no} (DP 100rb tunai) & ${pC.doc_no} (DP 200rb QRIS, sudah datang); gift card ${g.code_fmt} 200rb; ${promo.length} voucher promo 25rb`);
+    } catch (e) { notes.push('Pre-order/voucher: ' + e.message.slice(0, 160)); }
 } else notes.push(`Hari ini bukan ${ymd(16)} — kegiatan "hari ini" dilewati`);
 for (const n of notes) log('  ' + n);
 
