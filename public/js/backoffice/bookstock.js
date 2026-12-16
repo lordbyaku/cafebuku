@@ -7,6 +7,8 @@ const DOC_STATUS = {
     sent: ['Dikirim', 'bg-amber-50 text-amber-700'], open: ['Sedang dihitung', 'bg-sky-50 text-sky-700']
 };
 const SCHEME_LABEL = { percent_revenue: 'Bagi hasil % omzet', fixed_fee: 'Fee tetap toko / unit', net_price: 'Harga titip nett / unit' };
+const KIND_LABEL = { regular: 'Beli putus', consign: 'Konsinyasi', both: 'Beli putus & konsinyasi' };
+const KIND_BADGE = { regular: 'bg-stone-100', consign: 'bg-violet-50 text-violet-700', both: 'bg-sky-50 text-sky-700' };
 const docBadge = s => { const x = DOC_STATUS[s] || [s, 'bg-stone-100']; return `<span class="badge ${x[1]}">${x[0]}</span>`; };
 
 /**
@@ -202,7 +204,15 @@ BO.page('bookstock', {
         w.document.close();
     },
 
-    supOpts(own) { return this.sups().map(s => `<option value="${s.id}">${esc(s.name)}${own === 'consign' ? ` — ${SCHEME_LABEL[s.consign_scheme]}` : ''}</option>`).join(''); },
+    /** Pilihan supplier; own = 'owned'/'consign' → hanya supplier yang jenisnya cocok (tanpa own: semua) */
+    supOpts(own) {
+        const list = this.sups().filter(s => !own || s.kind === 'both' || (s.kind || 'regular') === (own === 'consign' ? 'consign' : 'regular'));
+        return list.map(s => `<option value="${s.id}">${esc(s.name)}${own === 'consign' ? ` — ${SCHEME_LABEL[s.consign_scheme]}` : ''}</option>`).join('')
+            || `<option value="">— belum ada supplier ${own === 'consign' ? 'konsinyasi' : 'beli putus'} (tambah di tab Supplier) —</option>`;
+    },
+    /** Pilihan jenis barang (konsinyasi hanya bila fiturnya aktif) & supplier yang menyesuaikan jenis */
+    ownOpts(labels) { return `<option value="owned">${labels[0]}</option>${BO.has('consign') ? `<option value="consign">${labels[1]}</option>` : ''}`; },
+    bindOwn(ownSel, supSel) { if (ownSel && supSel) ownSel.onchange = () => { supSel.innerHTML = this.supOpts(ownSel.value); }; },
 
     // ---------------------------------------------------------------- PO
     async tab_po(body) {
@@ -213,13 +223,14 @@ BO.page('bookstock', {
         if (!this.sups().length) return errorDialog(new Error('Tambahkan supplier dulu (tab Supplier)'));
         const form = BO.modal({
             title: 'Pesanan Pembelian (PO) · ' + this.outletObj().name, size: 'max-w-4xl',
-            body: `<div class="grid sm:grid-cols-3 gap-3 mb-3"><div><label class="label">Supplier</label><select id="po-sup" class="input">${this.supOpts()}</select></div>
-                <div><label class="label">Jenis</label><select id="po-own" class="input"><option value="owned">Beli putus</option><option value="consign">Konsinyasi (titipan)</option></select></div>
+            body: `<div class="grid sm:grid-cols-3 gap-3 mb-3"><div><label class="label">Supplier</label><select id="po-sup" class="input">${this.supOpts('owned')}</select></div>
+                <div><label class="label">Jenis</label><select id="po-own" class="input">${this.ownOpts(['Beli putus', 'Konsinyasi (titipan)'])}</select></div>
                 <div><label class="label">Catatan</label><input id="po-note" class="input" maxlength="200"></div></div>
                 <div class="flex gap-2 mb-2"><button type="button" class="btn-light !py-1.5 text-xs" id="po-reorder"><i class="fas fa-wand-magic-sparkles"></i>Isi dari saran pemesanan ulang</button></div>
                 <div id="po-lines"></div>`
         });
         const le = LineEditor($('#po-lines'), { cost: true, defaultQty: 5, stockLabel: 'Stok', stock: this.stockOf(this.outlet()) });
+        this.bindOwn($('#po-own'), $('#po-sup'));
         $('#po-reorder').onclick = async () => {
             try {
                 const sup = Number($('#po-sup').value);
@@ -257,11 +268,12 @@ BO.page('bookstock', {
         BO.modal({
             title: (po ? `Terima ${po.doc_no}` : 'Penerimaan barang langsung') + ' · ' + this.outletObj().name, size: 'max-w-4xl',
             body: `<div class="grid sm:grid-cols-3 gap-3 mb-3">${po ? `<div class="sm:col-span-2 p-3 rounded-xl bg-stone-50 text-sm">Supplier <b>${esc(po.supplier)}</b> · ${po.ownership === 'consign' ? 'konsinyasi' : 'beli putus'}. Ubah jumlah sesuai barang yang datang (boleh sebagian).</div>`
-                : `<div><label class="label">Supplier</label><select id="gr-sup" class="input">${this.supOpts()}</select></div><div><label class="label">Jenis</label><select id="gr-own" class="input"><option value="owned">Beli putus (masuk hutang)</option><option value="consign">Titipan konsinyasi</option></select></div>`}
+                : `<div><label class="label">Supplier</label><select id="gr-sup" class="input">${this.supOpts('owned')}</select></div><div><label class="label">Jenis</label><select id="gr-own" class="input">${this.ownOpts(['Beli putus (masuk hutang)', 'Titipan konsinyasi'])}</select></div>`}
                 <div><label class="label">No. faktur/surat jalan</label><input id="gr-inv" class="input" maxlength="60"></div></div>
                 <div id="gr-lines"></div><p class="text-xs text-stone-500 mt-2">Beli putus: HPP judul dihitung ulang (rata-rata tertimbang) & hutang supplier dicatat dengan jatuh tempo sesuai termin. Titipan: stok bertambah tanpa hutang — hak supplier dihitung saat terjual.</p>`
         });
         const le = LineEditor($('#gr-lines'), { cost: true, lines, accept: po ? x => po.items.some(i => i.product_id === x.id) : null });
+        this.bindOwn($('#gr-own'), $('#gr-sup'));
         $('#bo-modal-foot').insertAdjacentHTML('beforeend', '<button type="button" class="btn-primary" id="gr-save"><i class="fas fa-check"></i>Posting penerimaan</button>');
         $('#gr-save').onclick = async () => {
             const items = le.get();
@@ -453,16 +465,17 @@ BO.page('bookstock', {
         const d = await API.get('/t/suppliers');
         $('#s-actions').innerHTML = '<button id="sp-add" class="btn-primary"><i class="fas fa-plus"></i>Supplier</button>';
         const edit = s => {
-            s = s || { name: '', phone: '', email: '', address: '', bank: '', pay_terms: 30, consign_scheme: 'percent_revenue', consign_value: 70, discount_mode: 'store', note: '', is_active: 1 };
+            s = s || { name: '', kind: 'regular', phone: '', email: '', address: '', bank: '', pay_terms: 30, consign_scheme: 'percent_revenue', consign_value: 70, discount_mode: 'store', note: '', is_active: 1 };
             BO.form({
                 title: s.id ? 'Ubah Supplier' : 'Supplier Baru', size: 'max-w-2xl',
                 fields: [
                     { name: 'name', label: 'Nama (penerbit/distributor/penitip)', required: true, value: s.name, maxlength: 80 },
+                    { name: 'kind', label: 'Jenis supplier', type: 'select', value: s.kind || 'regular', options: Object.entries(KIND_LABEL).filter(([k]) => k === 'regular' || BO.has('consign') || s.kind === k).map(([value, label]) => ({ value, label })), help: 'Beli putus: barang dibeli toko (masuk hutang & HPP). Konsinyasi: barang titipan, dibayar setelah laku lewat settlement. Keduanya: supplier yang menjual putus sekaligus menitipkan.' },
                     { name: 'phone', label: 'Telepon', value: s.phone, col: 1 }, { name: 'email', label: 'Email', type: 'email', value: s.email, col: 1 },
                     { name: 'address', label: 'Alamat', value: s.address, maxlength: 200 },
                     { name: 'bank', label: 'Rekening bank', value: s.bank, col: 1, maxlength: 120, placeholder: 'BCA 123… a.n. …' },
                     { name: 'pay_terms', label: 'Termin bayar (hari)', type: 'number', min: 0, max: 365, value: s.pay_terms, col: 1 },
-                    { type: 'section', label: 'Konsinyasi (untuk buku titipan)' },
+                    { type: 'section', label: 'Bagi hasil konsinyasi (buku titipan)' },
                     { name: 'consign_scheme', label: 'Skema', type: 'select', value: s.consign_scheme, col: 1, options: Object.entries(SCHEME_LABEL).map(([value, label]) => ({ value, label })) },
                     { name: 'consign_value', label: 'Nilai', type: 'number', min: 0, step: 'any', value: s.consign_value, col: 1, help: '% omzet untuk supplier / Rp fee toko per unit / Rp harga nett per unit' },
                     { name: 'discount_mode', label: 'Diskon kasir pada buku titipan', type: 'select', value: s.discount_mode, options: [{ value: 'store', label: 'Ditanggung toko (hak supplier dari harga sebelum diskon)' }, { value: 'proportional', label: 'Ditanggung bersama (hak supplier dari harga setelah diskon)' }] },
@@ -471,9 +484,15 @@ BO.page('bookstock', {
                 ],
                 onSubmit: async f => { if (s.id) await API.patch('/t/suppliers/' + s.id, f); else await API.post('/t/suppliers', f); BO.meta = await API.get('/t/meta'); this.load(); }
             });
+            // bagian bagi hasil konsinyasi hanya tampil untuk supplier konsinyasi/keduanya
+            const kind = $('#bo-modal-form [name=kind]');
+            const consignEls = ['consign_scheme', 'consign_value', 'discount_mode'].map(n => $(`#bo-modal-form [name=${n}]`).closest('div'));
+            const sec = [...$$('#bo-modal-form .col-span-2')].find(x => x.textContent === 'Bagi hasil konsinyasi (buku titipan)');
+            const sync = () => { const on = kind.value !== 'regular'; [...consignEls, sec].forEach(el => el && el.classList.toggle('hidden', !on)); };
+            kind.onchange = sync; sync();
         };
         $('#sp-add').onclick = () => edit();
-        body.innerHTML = d.items.length ? `<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Supplier</th><th>Kontak</th><th>Termin</th><th>Skema konsinyasi</th><th></th></tr></thead><tbody>${d.items.map(s => `<tr class="${s.is_active ? '' : 'opacity-50'}"><td><b>${esc(s.name)}</b><div class="text-xs text-stone-500">${esc(s.bank || '')}</div></td><td class="text-xs">${esc(s.phone || '')}<br>${esc(s.email || '')}</td><td>${s.pay_terms} hari</td><td class="text-xs">${SCHEME_LABEL[s.consign_scheme] || '-'} · ${s.consign_scheme === 'percent_revenue' ? num(s.consign_value) + '%' : rp(s.consign_value)}</td><td class="text-right"><button class="btn-light !py-1.5" data-sp="${s.id}"><i class="fas fa-pen"></i></button></td></tr>`).join('')}</tbody></table></div></div>`
+        body.innerHTML = d.items.length ? `<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Supplier</th><th>Jenis</th><th>Kontak</th><th>Termin</th><th>Skema konsinyasi</th><th></th></tr></thead><tbody>${d.items.map(s => `<tr class="${s.is_active ? '' : 'opacity-50'}"><td><b>${esc(s.name)}</b><div class="text-xs text-stone-500">${esc(s.bank || '')}</div></td><td><span class="badge whitespace-nowrap ${KIND_BADGE[s.kind] || KIND_BADGE.regular}">${KIND_LABEL[s.kind] || KIND_LABEL.regular}</span></td><td class="text-xs">${esc(s.phone || '')}<br>${esc(s.email || '')}</td><td>${s.pay_terms} hari</td><td class="text-xs">${s.kind === 'consign' || s.kind === 'both' ? `${SCHEME_LABEL[s.consign_scheme] || '-'} · ${s.consign_scheme === 'percent_revenue' ? num(s.consign_value) + '%' : rp(s.consign_value)}` : '<span class="text-stone-400">-</span>'}</td><td class="text-right"><button class="btn-light !py-1.5" data-sp="${s.id}"><i class="fas fa-pen"></i></button></td></tr>`).join('')}</tbody></table></div></div>`
             : BO.empty('fa-truck', 'Belum ada supplier');
         $$('[data-sp]').forEach(b => b.onclick = () => edit(d.items.find(s => s.id === Number(b.dataset.sp))));
     }

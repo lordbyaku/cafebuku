@@ -3,9 +3,9 @@ import '../../public/js/shared/retail.js';
 import { bad, notFound, readJson, json, forbidden } from '../lib/http.js';
 import { pick } from '../lib/validate.js';
 import { businessDate } from '../lib/time.js';
-import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, can } from './base.js';
+import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, can, features, requireFeature } from './base.js';
 import { getOutlet, audit } from './master.js';
-import { moveStock, receiveCost, chunked, inList, priceRules } from './retail-core.js';
+import { moveStock, receiveCost, chunked, inList, priceRules, checkSupplierKind, supplierAllows } from './retail-core.js';
 
 const { Retail } = globalThis;
 const now = () => Date.now();
@@ -204,6 +204,8 @@ export function registerRetail(router) {
         const body = await readJson(req);
         const d = cleanProduct(t, pick(body, productSpec));
         if (d.ownership === 'consign' && !d.supplier_id) throw bad('Produk konsinyasi wajib memilih supplier (penitip)');
+        if (d.ownership === 'consign') requireFeature(t, 'consign');
+        checkSupplierKind(t, d.supplier_id, d.ownership || 'owned');
         if (!d.barcode) d.barcode = nextInternalCode(t);
         d.created_at = d.updated_at = now();
         const row = t.db.insert('products', d);
@@ -218,6 +220,8 @@ export function registerRetail(router) {
         const d = cleanProduct(t, pick(await readJson(req), productSpec, { partial: true }), cur.id);
         const own = d.ownership || cur.ownership;
         if (own === 'consign' && !(d.supplier_id !== undefined ? d.supplier_id : cur.supplier_id)) throw bad('Produk konsinyasi wajib memilih supplier (penitip)');
+        if (d.ownership === 'consign' && cur.ownership !== 'consign') requireFeature(t, 'consign');
+        if (d.supplier_id !== undefined || d.ownership) checkSupplierKind(t, d.supplier_id !== undefined ? d.supplier_id : cur.supplier_id, own);
         if (d.ownership && d.ownership !== cur.ownership && t.db.val('SELECT COALESCE(SUM(qty), 0) FROM product_stock WHERE product_id = ?', cur.id) > 0) throw bad('Status kepemilikan (beli putus/konsinyasi) hanya bisa diubah saat stok semua outlet 0');
         if (d.barcode === '') d.barcode = cur.isbn || nextInternalCode(t);
         d.updated_at = now();
@@ -275,7 +279,8 @@ export function registerRetail(router) {
         if (outletId) { requireOutlet(a, outletId); if (!getOutlet(t, outletId).has_books) throw bad('Outlet tujuan stok awal tidak menjual buku'); }
         const cats = new Map(t.db.all('SELECT id, name FROM product_categories').map(c => [c.name.trim().toLowerCase(), c.id]));
         const sups = new Map(t.db.all('SELECT id, name FROM suppliers').map(s => [s.name.trim().toLowerCase(), s.id]));
-        const errors = [], plan = [], seen = new Set(), newCats = new Map(), newSups = new Map();
+        const errors = [], plan = [], seen = new Set(), newCats = new Map(), newSups = new Map(), supNeed = new Map();
+        const consignOn = features(t).consign;
         // pencocokan: barcode/ISBN → SKU (dibaca per potongan agar ringan)
         const codes = [...new Set(rows.flatMap(r => [String(r.isbn || '').trim(), String(r.barcode || '').trim()]).map(c => Retail.isbn13(c) || c.replace(/\s+/g, '')).filter(Boolean))];
         const byCode = new Map(chunked(codes, part => t.db.all(`SELECT id, barcode, isbn FROM products WHERE barcode IN (${inList(part.length)}) OR isbn IN (${inList(part.length)})`, ...part, ...part), 45).flatMap(p => [[p.barcode, p.id], [p.isbn, p.id]]).filter(([k]) => k));
@@ -317,6 +322,8 @@ export function registerRetail(router) {
             const own = /^(konsinyasi|consign|titip|k)$/i.test(String(r.ownership || '').trim()) ? 'consign' : 'owned';
             const supplier = String(r.supplier || '').trim().slice(0, 80);
             if (own === 'consign' && !supplier) return errors.push({ line, error: 'Produk konsinyasi wajib kolom supplier' });
+            if (own === 'consign' && !consignOn) return errors.push({ line, error: 'Fitur Konsinyasi tidak aktif — hubungi admin' });
+            if (supplier) { const k = supplier.toLowerCase(); (supNeed.get(k) || supNeed.set(k, new Set()).get(k)).add(own); }
             if (supplier && !sups.has(supplier.toLowerCase())) newSups.set(supplier.toLowerCase(), supplier);
             const id = (barcode && byCode.get(barcode)) || (isbn && byCode.get(isbn)) || (sku && bySku.get(sku)) || (!isbnRaw && !String(r.barcode || '').trim() && !sku && byName.get(name.toLowerCase())) || null;
             plan.push({
@@ -333,7 +340,13 @@ export function registerRetail(router) {
         t.ctx.storage.transactionSync(() => {
             let sort = Number(t.db.val('SELECT COALESCE(MAX(sort), 0) FROM product_categories'));
             for (const c of newCats.values()) cats.set(c.toLowerCase(), t.db.insert('product_categories', { name: c, kind: 'book', color: '#0ea5e9', sort: ++sort }).id);
-            for (const s of newSups.values()) sups.set(s.toLowerCase(), t.db.insert('suppliers', { name: s }).id);
+            // jenis supplier mengikuti barang di berkas: baru → beli putus/konsinyasi/keduanya; lama yang belum cocok → keduanya
+            const kindOf = need => need && need.has('consign') ? (need.has('owned') ? 'both' : 'consign') : 'regular';
+            for (const s of newSups.values()) sups.set(s.toLowerCase(), t.db.insert('suppliers', { name: s, kind: kindOf(supNeed.get(s.toLowerCase())) }).id);
+            for (const [k, need] of supNeed) {
+                const s = t.db.one('SELECT * FROM suppliers WHERE id = ?', sups.get(k));
+                if (s && [...need].some(o => !supplierAllows(s, o))) t.db.exec("UPDATE suppliers SET kind = 'both' WHERE id = ?", s.id);
+            }
             const lines = [];
             for (const x of plan) {
                 const d = {

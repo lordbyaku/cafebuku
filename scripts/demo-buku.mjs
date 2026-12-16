@@ -7,6 +7,8 @@
 // Hanya untuk server LOKAL dengan database kosong (penyiapan pertama). Akun & PIN ditulis ke .demo-buku.md (tidak ikut git), tidak dicetak.
 import { writeFileSync } from 'node:fs';
 import { randomUUID, randomBytes, randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import '../public/js/shared/money.js';
 import '../public/js/shared/retail.js';
 
@@ -56,7 +58,15 @@ const U = { authorization: 'Bearer ' + reg.access_token };
 let meta = await call('GET', '/t/meta', null, U);
 const oU = meta.outlets[0];
 await call('PATCH', `/t/outlets/${oU.id}`, { code: 'UTM', address: 'Jl. Merdeka No. 12, Bandung', phone: '022-555-0112', has_books: true, has_cafe: true, tax_rate: 10, service_rate: 0, tax_on_service: false, tax_inclusive: false, cash_rounding: 0, retail_tax_rate: 11, retail_tax_label: 'PPN', receipt_footer: 'Terima kasih sudah membaca bersama kami\nTukar buku maks. 7 hari dengan struk' }, U);
-const oC = (await call('POST', '/t/outlets', { name: 'Cabang 1', code: 'CB1', address: 'Jl. Dipatiukur No. 45, Bandung', has_books: true, has_cafe: false, tax_rate: 0, service_rate: 0, retail_tax_rate: 11, retail_tax_label: 'PPN' }, U)).item;
+// outlet baru hanya dari admin (superadmin lokal dari .dev.vars, dibuat lewat scripts/superadmin.mjs --local)
+const adminEmail = (((readFileSync('.dev.vars', 'utf8').match(/^SUPERADMIN_EMAILS=(.*)$/m) || [])[1] || '').split(',')[0] || '').trim();
+const adminPw = randomBytes(12).toString('base64url');
+const sa = spawnSync(process.execPath, ['scripts/superadmin.mjs', adminEmail, '--local'], { input: `Admin Demo\n${adminPw}\n${adminPw}\n`, encoding: 'utf8' });
+if (!adminEmail || sa.status !== 0) { console.error('Gagal membuat admin lokal — isi SUPERADMIN_EMAILS di .dev.vars'); process.exit(1); }
+const A = { authorization: 'Bearer ' + (await call('POST', '/auth/login', { email: adminEmail, password: adminPw })).access_token };
+const tid = (await call('GET', '/auth/me', null, U)).tenant.id;
+const oC = (await call('POST', `/admin/tenants/${tid}/outlets`, { name: 'Cabang 1', code: 'CB1', address: 'Jl. Dipatiukur No. 45, Bandung', has_books: true, has_cafe: false }, A)).item;
+await call('PATCH', `/t/outlets/${oC.id}`, { tax_rate: 0, service_rate: 0, retail_tax_rate: 11, retail_tax_label: 'PPN' }, U);
 log('Outlet: Toko Utama (buku + kafe), Cabang 1 (buku saja)');
 
 // ---------------------------------------------------------------- 2. supplier
@@ -66,9 +76,9 @@ const S = {
     ilmu: await sup({ name: 'CV Sumber Ilmu', phone: '022-700-1002', pay_terms: 14 }),
     edu: await sup({ name: 'PT Mitra Edukasi', phone: '022-700-1003', pay_terms: 45 }),
     atk: await sup({ name: 'CV Alat Tulis Jaya', phone: '022-700-1004', pay_terms: 7 }),
-    indie: await sup({ name: 'Komunitas Penulis Indie Bandung', phone: '0812-0000-1101', consign_scheme: 'percent_revenue', consign_value: 70, discount_mode: 'store' }),
-    zine: await sup({ name: 'Kolektif Zine & Merch Lokal', phone: '0812-0000-1102', consign_scheme: 'fixed_fee', consign_value: 6000, discount_mode: 'store' }),
-    kayu: await sup({ name: 'Kayu Manis Press', phone: '0812-0000-1103', consign_scheme: 'net_price', consign_value: 42000, discount_mode: 'store' })
+    indie: await sup({ name: 'Komunitas Penulis Indie Bandung', phone: '0812-0000-1101', kind: 'consign', consign_scheme: 'percent_revenue', consign_value: 70, discount_mode: 'store' }),
+    zine: await sup({ name: 'Kolektif Zine & Merch Lokal', phone: '0812-0000-1102', kind: 'consign', consign_scheme: 'fixed_fee', consign_value: 6000, discount_mode: 'store' }),
+    kayu: await sup({ name: 'Kayu Manis Press', phone: '0812-0000-1103', kind: 'consign', consign_scheme: 'net_price', consign_value: 42000, discount_mode: 'store' })
 };
 
 // ---------------------------------------------------------------- 3. katalog 10.000+ judul fiktif
@@ -414,6 +424,8 @@ for (const n of notes) log('  ' + n);
 // ---------------------------------------------------------------- 9. kredensial (tidak dicetak)
 const rows = [[oU, 'mgr'], [oU, 'pagi'], [oU, 'sore'], [oC, 'mgr'], [oC, 'pagi'], [oC, 'sore']].map(([o, k]) => { const s = T[o.id][k]; return `| ${o.name} | ${s.name} | ${k === 'mgr' ? 'manajer' : 'kasir ' + k} | ${s.pin} |`; });
 writeFileSync('.demo-buku.md', `# Demo ReLa POS - Buku & Cafe (lokal, ${BASE})
+
+Admin lokal (panel /admin.html): ${adminEmail} / ${adminPw}
 
 JANGAN di-commit. Dibuat oleh scripts/demo-buku.mjs.
 

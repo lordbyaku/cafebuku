@@ -122,7 +122,10 @@ BO.page('books', {
         const isNew = !p;
         p = p || { kind: 'book', ownership: 'owned', price: '', compare_price: null, cost: 0, taxable: 0, min_stock: 2, is_active: 1, consign_scheme: '' };
         const catOpts = [{ value: '', label: '-' }, ...this.cats().map(c => ({ value: c.id, label: c.name }))];
-        const supOpts = [{ value: '', label: '-' }, ...this.sups().filter(s => s.is_active || s.id === p.supplier_id).map(s => ({ value: s.id, label: s.name }))];
+        // supplier menyesuaikan kepemilikan: beli putus → supplier beli putus/keduanya, konsinyasi → penitip/keduanya
+        const fits = (s, own) => s.kind === 'both' || (s.kind || 'regular') === (own === 'consign' ? 'consign' : 'regular');
+        const supList = own => this.sups().filter(s => (s.is_active && fits(s, own)) || s.id === p.supplier_id);
+        const supOpts = [{ value: '', label: '-' }, ...supList(p.ownership).map(s => ({ value: s.id, label: s.name }))];
         const form = BO.form({
             title: isNew ? 'Judul / Barang Baru' : 'Ubah ' + p.name, size: 'max-w-3xl',
             fields: [
@@ -139,7 +142,7 @@ BO.page('books', {
                 { type: 'section', label: 'Harga' },
                 { name: 'price', label: 'Harga jual', type: 'money', required: true, value: p.price, col: 1 },
                 { name: 'compare_price', label: 'Harga coret (opsional)', type: 'money', value: p.compare_price ?? '', col: 1, nullable: true, help: 'Ditampilkan dicoret bila lebih tinggi dari harga jual' },
-                { name: 'ownership', label: 'Kepemilikan', type: 'select', options: [{ value: 'owned', label: 'Beli putus (stok milik toko)' }, { value: 'consign', label: 'Konsinyasi (titipan supplier)' }], value: p.ownership, col: 1 },
+                { name: 'ownership', label: 'Kepemilikan', type: 'select', options: [{ value: 'owned', label: 'Beli putus (stok milik toko)' }, ...(BO.has('consign') || p.ownership === 'consign' ? [{ value: 'consign', label: 'Konsinyasi (titipan supplier)' }] : [])], value: p.ownership, col: 1 },
                 { name: 'supplier_id', label: 'Supplier / penitip', type: 'select', options: supOpts, value: p.supplier_id ?? '', col: 1 },
                 { name: 'cost', label: 'HPP awal (beli putus)', type: 'money', value: Math.round(p.cost || 0), col: 1, help: isNew ? 'Selanjutnya dihitung otomatis dari penerimaan barang (rata-rata)' : 'Dihitung otomatis dari penerimaan barang' },
                 { name: 'min_stock', label: 'Stok minimum (per outlet)', type: 'number', min: 0, value: p.min_stock, col: 1 },
@@ -158,6 +161,10 @@ BO.page('books', {
                 this.list();
             }
         });
+        form.elements.ownership.onchange = () => {
+            const own = form.elements.ownership.value, cur = form.elements.supplier_id.value;
+            form.elements.supplier_id.innerHTML = '<option value="">-</option>' + supList(own).map(s => `<option value="${s.id}" ${String(s.id) === cur ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+        };
         $('#pf-lookup').onclick = async () => {
             const isbn = form.elements.isbn.value.trim();
             if (!isbn) return toast('Isi ISBN dulu');

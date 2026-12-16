@@ -76,11 +76,28 @@ const Admin = {
             <td class="text-right">${t.trx_30d.toLocaleString('id-ID')}</td><td class="text-right">${rp(t.sales_30d)}</td><td><i class="fas fa-chevron-right text-stone-300"></i></td></tr>`).join('') || '<tr><td colspan="11" class="text-center text-stone-400 py-8">Tidak ada tenant</td></tr>';
         $$('#a-rows [data-t]').forEach(tr => tr.onclick = () => this.open(Number(tr.dataset.t)));
     },
+    /** Daftar outlet usaha + saklar aktif (khusus admin) */
+    async outlets(id) {
+        const el = $('#a-outlets');
+        try {
+            const { items } = await API.get(`/admin/tenants/${id}/outlets`);
+            el.innerHTML = items.map(o => `<label class="flex items-center gap-3 py-2 border-b border-stone-100 text-sm ${o.is_active ? '' : 'opacity-60'}">
+                <span class="flex-1"><b>${esc(o.name)}</b> <span class="text-xs text-stone-400">${esc(o.code || '')}</span>
+                <span class="block text-xs text-stone-500">${[o.has_books ? 'Buku' : '', o.has_cafe ? 'Kafe' : ''].filter(Boolean).join(' + ')}${o.address ? ' · ' + esc(o.address) : ''}</span></span>
+                <span class="text-xs">${o.is_active ? 'Aktif' : 'Nonaktif'}</span><input type="checkbox" data-oa="${o.id}" class="w-5 h-5 accent-orange-500" ${o.is_active ? 'checked' : ''}></label>`).join('') || '<p class="text-stone-400">Belum ada outlet</p>';
+            $$('#a-outlets [data-oa]').forEach(cb => cb.onchange = async () => {
+                const o = items.find(x => x.id === Number(cb.dataset.oa));
+                if (!cb.checked && !(await confirmDialog(`Nonaktifkan ${o.name}?`, 'Kasir & perangkat outlet ini tidak bisa bertransaksi. Data penjualan tetap tersimpan.', 'Nonaktifkan', true))) { cb.checked = true; return; }
+                try { await API.patch(`/admin/tenants/${id}/outlets/${o.id}`, { is_active: cb.checked }); toast(`${o.name} ${cb.checked ? 'diaktifkan' : 'dinonaktifkan'}`, 'success'); this.outlets(id); } catch (e) { cb.checked = !cb.checked; errorDialog(e); }
+            });
+        } catch (e) { el.textContent = e.message; }
+    },
     async open(id) {
         const d = await API.get('/admin/tenants/' + id);
         const t = d.tenant;
         $('#a-d-title').textContent = `#${t.id} ${t.name}`;
-        $('#a-d-body').innerHTML = `
+        const owner = t.license.max_outlets >= 999; // edisi satu pemilik: tanpa langganan & paket
+        $('#a-d-body').innerHTML = `${owner ? `<p class="text-sm p-3 rounded-xl bg-emerald-50 text-emerald-800"><i class="fas fa-circle-check mr-1"></i>Edisi pemilik — tanpa langganan & batas outlet. Atur outlet dan fitur di bawah.</p>` : `
             <div class="grid grid-cols-2 gap-y-1.5"><span class="text-stone-500">Status</span><span><span class="badge ${STATE_TONE[t.license.state]}">${STATE_LABEL[t.license.state]}</span></span>
                 <span class="text-stone-500">Trial sampai</span><b>${fmtDate(t.trial_ends_at)}</b><span class="text-stone-500">Aktif sampai</span><b>${t.paid_until ? fmtDate(t.paid_until) : '-'}</b>
                 <span class="text-stone-500">Paket</span><span>${this.planBadge(t)} <b>× ${t.outlet_packs || 0} outlet</b> (maks. ${t.license.max_outlets} outlet aktif)</span>
@@ -92,7 +109,10 @@ const Admin = {
                 <button data-a="packs" class="btn-light"><i class="fas fa-layer-group"></i>Ubah jumlah outlet</button>
                 <button data-a="extend_trial" class="btn-light"><i class="fas fa-hourglass-half"></i>Perpanjang trial</button>
                 ${t.status === 'suspended' ? '<button data-a="unsuspend" class="btn-success"><i class="fas fa-play"></i>Aktifkan kembali</button>' : '<button data-a="suspend" class="btn-danger"><i class="fas fa-ban"></i>Tangguhkan</button>'}
-            </div>
+            </div>`}
+            <div class="flex items-center mt-6 mb-1"><h4 class="font-bold flex-1">Outlet</h4><button id="a-outlet-add" class="btn-primary !py-1.5 text-xs"><i class="fas fa-plus"></i>Outlet baru</button></div>
+            <p class="text-xs text-stone-500 mb-2">Hanya admin yang membuat outlet & mengaktifkan/menonaktifkan outlet. Pengaturan lain (alamat, pajak, struk) diatur pemilik di Back Office → Outlet.</p>
+            <div id="a-outlets" class="text-xs text-stone-500">Memuat…</div>
             <h4 class="font-bold mt-6 mb-1">Fitur</h4>
             <p class="text-xs text-stone-500 mb-2">Matikan fitur yang tidak dibutuhkan usaha ini. Berlaku langsung di kasir, dapur & back office (perangkat menyesuaikan saat memuat ulang data).</p>
             <div class="space-y-2">${Features.LIST.map(f => {
@@ -150,6 +170,25 @@ const Admin = {
                 await this.load(); this.open(id);
             } catch (e) { cb.checked = !cb.checked; errorDialog(e); }
         });
+        this.outlets(id);
+        $('#a-outlet-add').onclick = async () => {
+            const r = await SwalBase.fire({
+                title: 'Outlet baru',
+                html: `<label class="label text-left">Nama outlet</label><input id="ao-name" class="input mb-3" maxlength="60" placeholder="mis. Cabang 2">
+                    <div class="grid grid-cols-2 gap-3 mb-3"><div><label class="label text-left">Kode</label><input id="ao-code" class="input" maxlength="10" placeholder="CB2"></div><div><label class="label text-left">Telepon</label><input id="ao-phone" class="input" maxlength="30"></div></div>
+                    <label class="label text-left">Alamat</label><input id="ao-addr" class="input mb-3" maxlength="200">
+                    <div class="text-left text-sm space-y-1"><label class="flex items-center gap-2"><input id="ao-books" type="checkbox" checked class="w-4 h-4 accent-orange-500">Toko buku & ritel</label><label class="flex items-center gap-2"><input id="ao-cafe" type="checkbox" class="w-4 h-4 accent-orange-500">Kafe (menu, dapur/bar, meja)</label></div>`,
+                showCancelButton: true, confirmButtonText: 'Buat outlet',
+                preConfirm: () => {
+                    const v = { name: $('#ao-name').value.trim(), code: $('#ao-code').value.trim(), phone: $('#ao-phone').value.trim(), address: $('#ao-addr').value.trim(), has_books: $('#ao-books').checked, has_cafe: $('#ao-cafe').checked };
+                    if (!v.name) { SwalBase.showValidationMessage('Nama outlet wajib diisi'); return false; }
+                    if (!v.has_books && !v.has_cafe) { SwalBase.showValidationMessage('Pilih minimal satu departemen'); return false; }
+                    return v;
+                }
+            });
+            if (!r.isConfirmed) return;
+            try { await API.post(`/admin/tenants/${id}/outlets`, r.value); toast('Outlet dibuat — pemilik bisa melengkapi pengaturannya di Back Office', 'success'); await this.load(); this.open(id); } catch (e) { errorDialog(e); }
+        };
         this.backups(id, t);
         $('#a-backup').onclick = async () => {
             try { const r = await API.post(`/admin/tenants/${id}/backup`); toast(`Backup tersimpan (${Math.ceil(r.size / 1024)} KB)`, 'success'); this.backups(id, t); } catch (e) { errorDialog(e); }

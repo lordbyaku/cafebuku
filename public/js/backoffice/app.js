@@ -9,6 +9,8 @@ const BO = {
     outletIds: Store.get('bo_outlets') || [],
 
     get isOwner() { return this.me && this.me.user.role === 'owner'; },
+    /** Admin (superadmin): membuat & mengaktifkan/menonaktifkan outlet, mengatur fitur */
+    get isAdmin() { return !!(this.me && this.me.user.superadmin); },
     get outlets() { return this.meta ? this.meta.outlets : []; },
     /** Keterangan outlet terpilih untuk judul laporan/ekspor */
     outletLabel() { const ids = this.outletIds; return !ids.length || ids.length === this.outlets.length ? 'Semua outlet (' + this.outlets.map(o => o.name).join(', ') + ')' : ids.map(id => this.outletName(id)).join(', '); },
@@ -92,7 +94,7 @@ const BO = {
     },
 
     // ---------------------------------------------------------------- router
-    PAGE_FEATURE: { marketing: ['marketing', 'Promo & Pelanggan'], inventory: ['inventory', 'Inventori'], books: ['inventory', 'Katalog Buku'], bookstock: ['inventory', 'Stok & Pembelian'], consign: ['inventory', 'Konsinyasi'] },
+    PAGE_FEATURE: { marketing: ['marketing', 'Promo & Pelanggan'], inventory: ['inventory', 'Bahan Baku Kafe'], consign: ['consign', 'Konsinyasi'] },
 
     async route() {
         const name = (location.hash.slice(1) || 'dashboard').split('/')[0];

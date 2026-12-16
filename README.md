@@ -62,8 +62,14 @@ Data demo (Toko Utama buku+kafe, Cabang 1 buku saja, 10.000+ judul, transaksi ha
 2. `npx wrangler d1 create relapos-buku-core` → salin `database_id` ke `wrangler.jsonc`.
 3. `npx wrangler r2 bucket create relapos-buku-backup` dan `npx wrangler r2 bucket create relapos-buku-media`.
 4. `npx wrangler secret put JWT_SECRET` (string acak ≥ 32 karakter).
-5. Domain & akun sudah diatur di `wrangler.jsonc`: `account_id` dikunci ke akun Cloudflare poskebabdotcom, domain `buku.kebabdotcom.id` (custom domain — DNS & sertifikat dibuat otomatis saat deploy, subdomain **tidak** perlu dibuat manual; pastikan belum ada record DNS `buku` di zona kebabdotcom.id). Isi `SUPERADMIN_EMAILS` bila perlu panel teknis.
+5. Domain & akun sudah diatur di `wrangler.jsonc`: `account_id` dikunci ke akun Cloudflare poskebabdotcom, domain `buku.kebabdotcom.id` (custom domain — DNS & sertifikat dibuat otomatis saat deploy, subdomain **tidak** perlu dibuat manual; pastikan belum ada record DNS `buku` di zona kebabdotcom.id). 
 6. `npm run deploy`, lalu buka domain itu dan lakukan penyiapan pertama (akun pemilik).
+7. Admin: `npx wrangler secret put SUPERADMIN_EMAILS` → isi email admin (boleh email akun pemilik; beberapa email dipisah koma). Email admin **tidak** ditulis di `wrangler.jsonc` karena repo bisa publik. Setelah itu akun tersebut logout lalu login lagi agar menu **Superadmin** muncul.
+
+### Peran admin
+- Hanya admin yang **membuat outlet baru** dan **mengaktifkan/menonaktifkan outlet** (Superadmin → usaha → Outlet). Pemilik tetap mengatur alamat, pajak, struk, meja, dsb. di Back Office → Outlet.
+- Admin **menyalakan/mematikan fitur** per usaha (Superadmin → usaha → Fitur): Konsinyasi, Bahan Baku Kafe & resep, Layar Dapur, Paket Promo, Pesan mandiri, dsb. Fitur yang mati tertutup di menu dan ditolak server.
+- Lokal: isi `SUPERADMIN_EMAILS` di `.dev.vars`; skrip skenario/demo membuat akun admin lokal lewat `node scripts/superadmin.mjs <email> --local`.
 
 Catatan: aplikasi ini memakai Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`, dan cache service worker `relapos-buku-*`, sehingga tidak bercampur dengan ReLa POS walau di akun Cloudflare yang sama. Setelah dipakai, **jangan mengganti** nama Worker (data Durable Object terikat ke Worker), nama IndexedDB `relapos`, maupun salt HKDF di `src/lib/crypto.js`.
 

@@ -2,7 +2,9 @@
 // transfer antar cabang, retur/tukar barang, refund, opname, konsinyasi, biaya & laba-rugi, offline minus, keamanan multi-cabang.
 // Jalankan terhadap server LOKAL dengan database baru: `npm run dev` lalu `node scripts/books-scenarios.mjs http://localhost:8787`.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import '../public/js/shared/money.js';
 import '../public/js/shared/order-ops.js';
 
@@ -39,6 +41,19 @@ async function one(H, o) { return (await ok('POST', '/t/ops', { ops: [o] }, H)).
 const expectOk = (r, m = '') => { if (!r.ok) throw new Error(`${m} diharapkan OK, dapat ${r.code}: ${r.error}`); return r; };
 const expectCode = (r, code, m = '') => { if (r.ok || r.code !== code) throw new Error(`${m} diharapkan ${code}, dapat ${r.ok ? 'OK' : r.code + ': ' + r.error}`); return r; };
 
+
+// ---------------------------------------------------------------- admin lokal (superadmin) — outlet baru hanya dari admin
+async function localAdmin(call) {
+    const vars = readFileSync('.dev.vars', 'utf8');
+    const adminEmail = (((vars.match(/^SUPERADMIN_EMAILS=(.*)$/m) || [])[1] || '').split(',')[0] || '').trim();
+    if (!adminEmail) throw new Error('Isi SUPERADMIN_EMAILS di .dev.vars (email admin uji lokal)');
+    const adminPw = randomBytes(12).toString('base64url');
+    const r = spawnSync(process.execPath, ['scripts/superadmin.mjs', adminEmail, '--local'], { input: `Admin Uji\n${adminPw}\n${adminPw}\n`, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error('Gagal membuat admin lokal: ' + (r.stderr || r.stdout).slice(-300));
+    const login = await call('POST', '/auth/login', { email: adminEmail, password: adminPw });
+    return { authorization: 'Bearer ' + (login.data ? login.data.access_token : login.access_token) };
+}
+
 // ---------------------------------------------------------------- penyiapan (satu pemilik)
 const stamp = Date.now();
 const email = `pemilik+${stamp}@contoh.id`;
@@ -63,15 +78,25 @@ await t('A1 pendaftaran kedua ditolak (satu pemilik), lisensi aktif tanpa batas 
 let meta = await ok('GET', '/t/meta', null, U);
 const o1 = meta.outlets[0];
 await ok('PATCH', `/t/outlets/${o1.id}`, { service_rate: 5, tax_rate: 10, tax_on_service: true, tax_inclusive: false, cash_rounding: 0, retail_tax_rate: 11, has_books: true, has_cafe: true }, U);
-const o2 = (await ok('POST', '/t/outlets', { name: 'Cabang 1', code: 'CB1', has_books: true, has_cafe: false, tax_rate: 0, service_rate: 0, retail_tax_rate: 11 }, U)).item;
+// outlet baru hanya dari admin: pemilik ditolak, admin membuat lewat panel admin, pemilik melengkapi pengaturannya
+const A = await localAdmin(call);
+const tid = (await ok('GET', '/auth/me', null, U)).tenant.id;
+await t('A2 pemilik tidak bisa membuat/menonaktifkan outlet; admin bisa', async () => {
+    const r = await call('POST', '/t/outlets', { name: 'Coba', has_books: true }, U);
+    assert.equal(r.status, 403); assert.equal(r.data.code, 'admin_only');
+    assert.equal((await call('PATCH', `/t/outlets/${o1.id}`, { is_active: false }, U)).data.code, 'admin_only');
+    assert.equal((await call('POST', `/admin/tenants/${tid}/outlets`, { name: 'X', has_books: true }, U)).status, 403, 'pemilik bukan admin');
+});
+const o2 = (await ok('POST', `/admin/tenants/${tid}/outlets`, { name: 'Cabang 1', code: 'CB1', has_books: true, has_cafe: false }, A)).item;
+await ok('PATCH', `/t/outlets/${o2.id}`, { tax_rate: 0, service_rate: 0, retail_tax_rate: 11 }, U);
 meta = await ok('GET', '/t/meta', null, U);
 const pc = name => meta.product_categories.find(c => c.name === name);
 const catDrink = meta.categories.find(c => c.station === 'Bar');
 const mLatte = (await ok('POST', '/t/menus', { name: 'Kafe Latte', price: 28000, category_id: catDrink.id }, U)).item;
 
 const supOwned = (await ok('POST', '/t/suppliers', { name: 'Distributor Nusantara', pay_terms: 30 }, U)).item;
-const supConsign = (await ok('POST', '/t/suppliers', { name: 'Penulis Indie', consign_scheme: 'percent_revenue', consign_value: 70, discount_mode: 'store' }, U)).item;
-const supNet = (await ok('POST', '/t/suppliers', { name: 'Penerbit Kecil', consign_scheme: 'net_price', consign_value: 40000 }, U)).item;
+const supConsign = (await ok('POST', '/t/suppliers', { name: 'Penulis Indie', kind: 'consign', consign_scheme: 'percent_revenue', consign_value: 70, discount_mode: 'store' }, U)).item;
+const supNet = (await ok('POST', '/t/suppliers', { name: 'Penerbit Kecil', kind: 'consign', consign_scheme: 'net_price', consign_value: 40000 }, U)).item;
 
 const prod = async (b) => (await ok('POST', '/t/products', b, U)).item;
 const pNovel = await prod({ name: 'Laut Senja', isbn: '978-0-306-40615-7', author: 'R. Andika', publisher: 'Penerbit Senja', category_id: pc('Fiksi').id, price: 89000, cost: 0 });
@@ -364,6 +389,27 @@ await t('H1 impor katalog (cek dulu, lalu simpan) + stok awal + sinkron delta ta
     assert.equal(re.create, 0, 'tidak membuat duplikat');
     assert.equal(re.update, 1);
     assert.equal((await ok('GET', '/t/products?q=Pena%20Uji%20Tanpa%20Kode', null, U)).items.length, 1);
+});
+await t('A3 jenis supplier: barang titipan hanya dari supplier konsinyasi, beli putus hanya dari supplier beli putus', async () => {
+    const r1 = await call('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: supOwned.id, ownership: 'consign', items: [{ product_id: pIndie.id, qty: 1 }] }, U);
+    assert.equal(r1.data.code, 'supplier_kind');
+    const r2 = await call('POST', '/t/stock-docs/po', { outlet_id: o1.id, supplier_id: supConsign.id, items: [{ product_id: pNovel.id, qty: 1, cost: 1000 }] }, U);
+    assert.equal(r2.data.code, 'supplier_kind');
+    const r3 = await call('POST', '/t/products', { name: 'Titipan salah', price: 1000, ownership: 'consign', supplier_id: supOwned.id }, U);
+    assert.equal(r3.data.code, 'supplier_kind');
+    const both = (await ok('POST', '/t/suppliers', { name: 'Penerbit Campuran', kind: 'both', consign_scheme: 'percent_revenue', consign_value: 65 }, U)).item;
+    await ok('POST', '/t/products', { name: 'Titipan Campuran', price: 50000, ownership: 'consign', supplier_id: both.id }, U);
+    await ok('POST', '/t/stock-docs/po', { outlet_id: o1.id, supplier_id: both.id, items: [{ product_id: pNovel.id, qty: 1, cost: 1000 }] }, U);
+});
+await t('A4 admin: matikan Konsinyasi menutup menu & API konsinyasi; outlet bisa dinonaktifkan admin', async () => {
+    await ok('PUT', `/admin/tenants/${tid}/features`, { features: { consign: false } }, A);
+    assert.equal((await call('GET', '/t/consign/summary', null, U)).data.code, 'feature_disabled');
+    assert.equal((await call('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: supConsign.id, ownership: 'consign', items: [{ product_id: pIndie.id, qty: 1 }] }, U)).data.code, 'feature_disabled');
+    await ok('PUT', `/admin/tenants/${tid}/features`, { features: { consign: true } }, A);
+    await ok('GET', '/t/consign/summary', null, U);
+    const extra = (await ok('POST', `/admin/tenants/${tid}/outlets`, { name: 'Pop-up Pameran', has_books: true }, A)).item;
+    assert.equal((await ok('PATCH', `/admin/tenants/${tid}/outlets/${extra.id}`, { is_active: false }, A)).item.is_active, 0);
+    assert.ok((await ok('GET', `/admin/tenants/${tid}/outlets`, null, A)).items.length >= 3);
 });
 await t('H2 promo penerbit: harga diskon & harga coret dari server', async () => {
     await ok('POST', '/t/price-rules', { name: 'Senja Fest', scope: 'publisher', target: 'Penerbit Senja', pct: 20 }, U);

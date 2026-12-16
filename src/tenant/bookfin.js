@@ -2,7 +2,7 @@
 // laporan ritel (terlaris per judul/penerbit/pengarang/kategori, nilai persediaan, stok lambat, saran pemesanan ulang, konflik stok).
 import { bad, notFound, readJson, json, forbidden } from '../lib/http.js';
 import { addDays, businessDate } from '../lib/time.js';
-import { requirePerm, requireOutlet, scopeOutlets, actorName } from './base.js';
+import { requirePerm, requireOutlet, scopeOutlets, actorName, requireFeature } from './base.js';
 import { getOutlet, audit, settings } from './master.js';
 import { range } from './reports.js';
 import { SCHEMES } from './consign.js';
@@ -182,6 +182,7 @@ export function registerBookFinance(router) {
 
     // ---------------------------------------------------------------- konsinyasi
     router.on('GET', '/consign/summary', (t, req, a, p, url) => {
+        requireFeature(t, 'consign');
         requirePerm(a, 'reports');
         const sc = scopeSql(a, 'l.outlet_id');
         const to = url.searchParams.get('to') || '9999-12-31';
@@ -197,6 +198,7 @@ export function registerBookFinance(router) {
     });
 
     router.on('GET', '/consign/ledger', (t, req, a, p, url) => {
+        requireFeature(t, 'consign');
         requirePerm(a, 'reports');
         const q = url.searchParams;
         const where = ['1=1'], args = [];
@@ -211,6 +213,7 @@ export function registerBookFinance(router) {
     });
 
     router.on('GET', '/consign/settlements', (t, req, a, p, url) => {
+        requireFeature(t, 'consign');
         requirePerm(a, 'reports');
         requireAllOutlets(a);
         const sup = Number(url.searchParams.get('supplier') || 0);
@@ -218,6 +221,7 @@ export function registerBookFinance(router) {
     });
 
     router.on('GET', '/consign/settlements/:id', (t, req, a, p) => {
+        requireFeature(t, 'consign');
         requirePerm(a, 'reports');
         requireAllOutlets(a);
         const c = t.db.one('SELECT c.*, s.name AS supplier, s.bank, s.phone FROM consign_settlements c JOIN suppliers s ON s.id = c.supplier_id WHERE c.id = ?', p.id);
@@ -229,6 +233,7 @@ export function registerBookFinance(router) {
 
     // Buat settlement (draf) untuk supplier: semua baris pending sampai tanggal 'to'
     router.on('POST', '/consign/settlements', async (t, req, a) => {
+        requireFeature(t, 'consign');
         requirePerm(a, 'reports');
         requireAllOutlets(a);
         requirePerm(a, 'inventory');
@@ -259,6 +264,7 @@ export function registerBookFinance(router) {
     });
 
     router.on('POST', '/consign/settlements/:id/pay', async (t, req, a, p) => {
+        requireFeature(t, 'consign');
         requirePerm(a, 'inventory');
         requireAllOutlets(a);
         const c = t.db.one('SELECT * FROM consign_settlements WHERE id = ?', p.id);
@@ -274,6 +280,7 @@ export function registerBookFinance(router) {
     });
 
     router.on('POST', '/consign/settlements/:id/cancel', (t, req, a, p) => {
+        requireFeature(t, 'consign');
         requirePerm(a, 'inventory');
         requireAllOutlets(a);
         const c = t.db.one('SELECT * FROM consign_settlements WHERE id = ?', p.id);

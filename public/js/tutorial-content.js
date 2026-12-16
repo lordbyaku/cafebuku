@@ -66,8 +66,9 @@
                         ['Layar dapur (KDS)', '—', '—', '✅', '✅']
                     ])}
                     <p>Selain staff di tablet, ada dua jenis akun yang login dengan <b>email</b> ke Back Office:</p>
-                    <ul><li><b>Pemilik</b> — akses penuh semua outlet, satu-satunya yang bisa mengubah menu master, outlet baru, dan langganan.</li>
-                    <li><b>Manager (akun email)</b> — dibuat pemilik, hanya melihat & mengatur outlet yang ditugaskan.</li></ul>`
+                    <ul><li><b>Pemilik</b> — akses penuh semua outlet, satu-satunya yang bisa mengubah menu master & pengaturan outlet.</li>
+                    <li><b>Manager (akun email)</b> — dibuat pemilik, hanya melihat & mengatur outlet yang ditugaskan.</li>
+                    <li><b>Admin</b> — akun email yang ditetapkan sebagai admin. Hanya admin yang <b>membuat outlet baru</b>, <b>mengaktifkan/menonaktifkan outlet</b>, dan <b>menyalakan/mematikan fitur</b> (mis. Konsinyasi, Bahan Baku Kafe, Layar Dapur) lewat menu <b>Superadmin</b> → buka usaha → bagian Outlet & Fitur. Akun admin boleh sekaligus akun pemilik.</li></ul>`
                 },
                 {
                     title: 'Perangkat yang dibutuhkan', html: `
@@ -751,6 +752,13 @@
                 {
                     title: 'Pembelian, transfer & opname', html: `
                     ${where('Back Office → Stok & Pembelian')}
+                    <p>Tentukan dulu <b>jenis supplier</b> di tab <b>Supplier</b> → Tambah/Ubah → <b>Jenis supplier</b>:</p>
+                    ${table(['Jenis', 'Dipakai untuk'], [
+                        ['<b>Beli putus</b>', 'Barang dibeli toko: masuk hutang & HPP. Hanya muncul di PO/penerimaan beli putus.'],
+                        ['<b>Konsinyasi (penitip)</b>', 'Barang titipan: tanpa hutang, dibayar setelah laku lewat settlement. Isi skema bagi hasilnya di form yang sama.'],
+                        ['<b>Keduanya</b>', 'Supplier yang menjual putus sekaligus menitipkan judul lain.']
+                    ])}
+                    <p>Pilihan supplier di PO, penerimaan, dan form judul otomatis menyesuaikan jenis barang — supplier beli putus tidak bisa dipakai untuk titipan, dan sebaliknya.</p>
                     ${table(['Tab', 'Fungsi'], [
                         ['<b>Pembelian (PO)</b>', 'Pesanan ke supplier. Tombol "Isi dari saran pemesanan ulang" mengisi judul yang perlu dipesan.'],
                         ['<b>Penerimaan</b>', 'Terima dari PO (boleh sebagian) atau langsung. Beli putus → HPP rata-rata & hutang dengan jatuh tempo. Titipan → stok masuk tanpa hutang.'],
@@ -765,7 +773,7 @@
                 {
                     title: 'Konsinyasi (buku titipan)', html: `
                     ${where('Back Office → Konsinyasi')}
-                    <p>Atur skema di data supplier (bisa ditimpa per judul):</p>
+                    <p>Supplier penitip harus berjenis <b>Konsinyasi</b> atau <b>Keduanya</b> (Stok & Pembelian → Supplier). Atur skema di data supplier (bisa ditimpa per judul):</p>
                     ${table(['Skema', 'Hak supplier per penjualan'], [
                         ['Bagi hasil % omzet', 'persen × penjualan (mis. 70%)'],
                         ['Fee tetap toko per unit', 'penjualan − (fee toko × jumlah)'],
@@ -989,7 +997,9 @@
         ['Tablet menampilkan "Perangkat tidak terdaftar"', 'Perangkat dicabut aksesnya. Minta kode pairing baru dari Back Office → Perangkat.'],
         ['Order tidak muncul di tablet lain', 'Pastikan kedua tablet online. Order realtime hanya terlihat di outlet yang sama.'],
         ['"Tidak tersinkron" muncul setelah online', 'Operasi ditolak server (mis. order sudah dibayar di tablet lain). Baca pesannya; data di layar otomatis disesuaikan dengan server.'],
-        ['Tidak bisa membuat outlet baru', 'Kuota langganan penuh (trial: 1 outlet; berbayar: sesuai jumlah outlet berlangganan). Nonaktifkan outlet lain atau tambah paket.'],
+        ['Tidak bisa membuat outlet baru', 'Outlet baru hanya dibuat oleh admin (menu Superadmin → usaha → Outlet). Pemilik melengkapi alamat, pajak & struknya setelah outlet dibuat.'],
+        ['Menu Konsinyasi / Bahan Baku Kafe tidak ada', 'Fiturnya dimatikan admin. Minta admin menyalakannya di Superadmin → usaha → Fitur.'],
+        ['Supplier tidak muncul di pilihan PO/penerimaan', 'Jenis supplier tidak cocok dengan jenis barang. Ubah Jenis supplier menjadi Konsinyasi atau Keduanya di tab Supplier.'],
         ['Banner merah "Langganan berakhir"', 'Hubungi admin ReLa untuk perpanjangan. Laporan tetap bisa dibuka, transaksi baru tidak bisa dibuat.'],
         ['Struk tidak tercetak otomatis', 'Cetak otomatis hanya untuk printer thermal (Web Serial/BLE/RawBT). Dengan Print browser, tekan tombol Cetak.'],
         ['Lupa tutup shift / lupa tutup hari', 'Manager atau pemilik: Back Office → Dashboard → kotak kuning "Perlu perhatian" → Tutup shift (isi uang fisik di laci), batalkan/bayar order lama, lalu Tutup hari atau "Tutup semua berurutan". Di tablet, manager: menu nama → Tutup hari → pilih hari yang terlewat. Laporan → Shift selalu menampilkan shift yang masih buka.'],

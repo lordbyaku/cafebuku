@@ -1,11 +1,13 @@
 // Fitur per tenant yang bisa diaktifkan/dinonaktifkan superadmin. Dipakai Worker, Durable Object, dan semua halaman.
+// ReLa POS - Buku & Cafe: modul toko buku (katalog, stok & pembelian, laporan) selalu aktif; konsinyasi bisa dimatikan.
 // Disimpan sebagai JSON { kunci: true|false } — kunci yang tidak ada memakai nilai default (aktif),
 // sehingga tenant lama & fitur baru otomatis aktif.
 (function (root) {
     const LIST = [
         { key: 'kds', icon: 'fa-fire-burner', label: 'Layar Dapur (KDS)', desc: 'Tablet/TV dapur menampilkan pesanan. Jika nonaktif: perangkat KDS tidak bisa dipasangkan & dibuka. Tiket dapur tetap bisa dicetak dari kasir.' },
         { key: 'tables', icon: 'fa-chair', label: 'Meja & denah', desc: 'Area, meja, pindah meja. Jika nonaktif: dine-in tanpa nomor meja (cukup nama pemesan).' },
-        { key: 'inventory', icon: 'fa-boxes-stacked', label: 'Inventori & resep', desc: 'Bahan baku, resep, stok otomatis, HPP. Jika nonaktif: penjualan tidak memotong stok.' },
+        { key: 'consign', icon: 'fa-handshake', label: 'Konsinyasi (buku titipan)', desc: 'Barang titipan penerbit/penulis, hak supplier per penjualan, settlement. Jika nonaktif: menu Konsinyasi tersembunyi & tidak bisa menerima/membuat barang titipan baru (penjualan stok titipan yang sudah ada tetap tercatat).' },
+        { key: 'inventory', icon: 'fa-boxes-stacked', label: 'Bahan baku kafe & resep', desc: 'Bahan baku, resep, stok bahan otomatis, HPP menu kafe. Jika nonaktif: penjualan kafe tidak memotong stok bahan. Stok buku tidak terpengaruh.' },
         { key: 'marketing', icon: 'fa-tags', label: 'Promo, pelanggan & poin', desc: 'Promo otomatis/manual, data pelanggan, poin loyalitas. Diskon manual kasir tetap ada.' },
         { key: 'selforder', icon: 'fa-qrcode', label: 'Pesan mandiri (QR meja)', desc: 'Tamu memindai QR di meja, memilih menu, lalu mengirim pesanan; kasir menerima/menolak. Pembayaran tetap di kasir. Butuh fitur Meja.' },
         { key: 'ai', icon: 'fa-robot', label: 'Mode AI panduan', desc: 'Mode AI di halaman panduan. Jika nonaktif: hanya pencarian panduan.' }

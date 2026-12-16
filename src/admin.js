@@ -1,7 +1,7 @@
 // Panel superadmin: kelola tenant, paket & masa aktif (pengganti WEB APP MANAGEMENT).
 import { Router, json, readJson, bad, notFound, HttpError } from './lib/http.js';
 import { hashSecret, randomToken } from './lib/crypto.js';
-import { licenseOf, tenantFeatures } from './license.js';
+import { licenseOf, tenantFeatures, licClaim } from './license.js';
 import { addDays } from './lib/time.js';
 import { tenantStub, callDO, doKeyOf } from './do-client.js';
 import '../public/js/shared/features.js';
@@ -15,6 +15,14 @@ async function syncFeatures(env, tenant) {
     const feats = tenantFeatures(tenant, env);
     await callDO(tenantStub(env, tenant.do_key), 'POST', '/internal/features', { features: feats }, { kind: 'system', tid: tenant.id, dk: tenant.do_key });
     return feats;
+}
+
+/** Konteks admin untuk memanggil data usaha (bertindak setara pemilik + admin). */
+async function adminCtx(env, a, id) {
+    const t = await env.CORE.prepare('SELECT * FROM tenants WHERE id = ?').bind(Number(id)).first();
+    if (!t) throw notFound();
+    const lic = licenseOf(t, env);
+    return { t, stub: tenantStub(env, t.do_key), ctx: { kind: 'user', tid: t.id, dk: t.do_key, user_id: a.user_id, role: 'owner', name: a.name || 'Admin', outlet_ids: null, sa: true, lic: licClaim(lic) } };
 }
 
 export const adminRouter = new Router()
@@ -121,6 +129,26 @@ export const adminRouter = new Router()
             env.CORE.prepare('INSERT INTO subscription_logs (tenant_id, action, detail, by_user, created_at) VALUES (?, ?, ?, ?, ?)').bind(t.id, 'features', 'Fitur: ' + changes.join(', '), a.user_id, Date.now())
         ]);
         return json({ features: await syncFeatures(env, nt) });
+    })
+    // Outlet usaha: hanya admin yang membuat outlet baru & mengaktifkan/menonaktifkan outlet
+    .on('GET', '/tenants/:id/outlets', async (req, env, a, p) => {
+        const { stub, ctx } = await adminCtx(env, a, p.id);
+        return json(await callDO(stub, 'GET', '/outlets', null, ctx));
+    })
+    .on('POST', '/tenants/:id/outlets', async (req, env, a, p) => {
+        const { stub, ctx, t } = await adminCtx(env, a, p.id);
+        const b = await readJson(req, 10000);
+        const r = await callDO(stub, 'POST', '/outlets', { name: b.name, code: b.code, address: b.address, phone: b.phone, has_books: !!b.has_books, has_cafe: !!b.has_cafe, tax_rate: b.has_cafe ? 10 : 0, service_rate: 0, retail_tax_rate: 0 }, ctx);
+        await env.CORE.prepare('INSERT INTO subscription_logs (tenant_id, action, detail, by_user, created_at) VALUES (?, ?, ?, ?, ?)').bind(t.id, 'outlet', 'Outlet baru: ' + r.item.name, a.user_id, Date.now()).run();
+        return json(r, 201);
+    })
+    .on('PATCH', '/tenants/:id/outlets/:oid', async (req, env, a, p) => {
+        const { stub, ctx, t } = await adminCtx(env, a, p.id);
+        const b = await readJson(req, 10000);
+        if (typeof b.is_active !== 'boolean') throw bad('is_active wajib true/false');
+        const r = await callDO(stub, 'PATCH', '/outlets/' + Number(p.oid), { is_active: b.is_active }, ctx);
+        await env.CORE.prepare('INSERT INTO subscription_logs (tenant_id, action, detail, by_user, created_at) VALUES (?, ?, ?, ?, ?)').bind(t.id, 'outlet', `Outlet ${r.item.name} ${b.is_active ? 'diaktifkan' : 'dinonaktifkan'}`, a.user_id, Date.now()).run();
+        return json(r);
     })
     .on('GET', '/tenants/:id/backups', async (req, env, a, p) => {
         if (!env.BACKUP) return json({ enabled: false, items: [] });

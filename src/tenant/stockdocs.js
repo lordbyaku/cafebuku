@@ -2,9 +2,9 @@
 // Transfer antar cabang (Dikirim → Diterima), Stok Opname (scan per rak/kategori), Penyesuaian stok.
 import { bad, notFound, readJson, json, forbidden } from '../lib/http.js';
 import { businessDate, addDays } from '../lib/time.js';
-import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, outletInScope } from './base.js';
+import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, outletInScope, requireFeature } from './base.js';
 import { getOutlet, audit } from './master.js';
-import { moveStock, receiveCost, productsByIds, stockByIds } from './retail-core.js';
+import { moveStock, receiveCost, productsByIds, stockByIds, checkSupplierKind } from './retail-core.js';
 
 const now = () => Date.now();
 const uid = () => crypto.randomUUID();
@@ -119,6 +119,8 @@ export function registerStockDocs(router) {
         requireOutlet(a, Number(b.outlet_id));
         bookOutlet(t, b.outlet_id);
         const sup = supplierOf(t, b.supplier_id);
+        if (b.ownership === 'consign') requireFeature(t, 'consign');
+        checkSupplierKind(t, sup.id, b.ownership === 'consign' ? 'consign' : 'owned');
         const items = cleanLines(t, b.items, { cost: true }).map(l => ({ ...l, received: 0 }));
         const d = insertDoc(t, a, { type: 'po', status: 'ordered', outlet_id: Number(b.outlet_id), supplier_id: sup.id, ownership: b.ownership === 'consign' ? 'consign' : 'owned', items, total: items.reduce((s, l) => s + l.qty * l.cost, 0), note: b.note });
         audit(t, d.outlet_id, 'po_create', d.doc_no, a, { supplier: sup.name, total: d.total, lines: items.length });
@@ -162,6 +164,8 @@ export function registerStockDocs(router) {
         bookOutlet(t, outletId);
         const sup = supplierOf(t, b.supplier_id);
         const ownership = b.ownership === 'consign' ? 'consign' : 'owned';
+        if (ownership === 'consign') requireFeature(t, 'consign');
+        checkSupplierKind(t, sup.id, ownership);
         const items = cleanLines(t, b.items, { cost: true });
         for (const l of items) {
             if (l.ownership !== ownership) throw bad(`"${l.name}" berstatus ${l.ownership === 'consign' ? 'konsinyasi' : 'beli putus'} — pisahkan penerimaannya`);

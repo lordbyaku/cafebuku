@@ -564,6 +564,15 @@ export const MIGRATIONS = [
     ALTER TABLE sales_items_daily ADD COLUMN product_id INTEGER;
     ALTER TABLE sales_items_daily ADD COLUMN dept TEXT NOT NULL DEFAULT 'cafe';
     CREATE INDEX IF NOT EXISTS idx_sid_product ON sales_items_daily(product_id, business_date);
+    `,
+    // v7 — jenis supplier: beli putus (regular), penitip konsinyasi (consign), atau keduanya (both); data lama diturunkan dari produknya
+    `
+    ALTER TABLE suppliers ADD COLUMN kind TEXT NOT NULL DEFAULT 'regular';
+    UPDATE suppliers SET kind = CASE
+        WHEN EXISTS (SELECT 1 FROM products p WHERE p.supplier_id = suppliers.id AND p.ownership = 'consign')
+         AND EXISTS (SELECT 1 FROM products p WHERE p.supplier_id = suppliers.id AND p.ownership = 'owned') THEN 'both'
+        WHEN EXISTS (SELECT 1 FROM products p WHERE p.supplier_id = suppliers.id AND p.ownership = 'consign') THEN 'consign'
+        ELSE 'regular' END;
     `
 ];
 

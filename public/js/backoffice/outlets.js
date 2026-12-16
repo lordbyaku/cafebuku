@@ -6,7 +6,7 @@ BO.page('outlets', {
         const active = BO.outlets.filter(o => o.is_active).length;
         view.innerHTML = `
             <div class="flex flex-wrap items-center gap-2 mb-4"><div class="text-sm text-stone-500">${lic.max_outlets >= 999 ? `${active} outlet aktif` : `${active} dari ${lic.max_outlets} outlet aktif (${esc(licenseText(lic))})`}</div>
-            ${BO.isOwner ? `<button id="o-add" class="btn-primary ml-auto" ${active >= lic.max_outlets ? 'disabled title="Kuota paket penuh"' : ''}><i class="fas fa-plus"></i>Outlet baru</button>` : ''}</div>
+            ${BO.isAdmin ? `<button id="o-add" class="btn-primary ml-auto" ${active >= lic.max_outlets ? 'disabled title="Kuota paket penuh"' : ''}><i class="fas fa-plus"></i>Outlet baru</button>` : BO.isOwner ? '<span class="ml-auto text-xs text-stone-500"><i class="fas fa-user-shield mr-1"></i>Outlet baru dibuat oleh admin</span>' : ''}</div>
             <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">${BO.outlets.map(o => `<div class="card p-4 ${o.is_active ? '' : 'opacity-60'}">
                 <div class="flex items-start gap-3"><div class="w-11 h-11 rounded-xl grid place-items-center text-white font-bold" style="background:${outletColor(o.id)}">${esc(o.code.slice(0, 3))}</div>
                 <div class="flex-1 min-w-0"><b>${esc(o.name)}</b><div class="text-xs text-stone-500 truncate">${esc(o.address || 'Alamat belum diisi')}</div>
@@ -61,7 +61,7 @@ BO.page('outlets', {
                 { name: 'receipt_header', label: 'Header struk', type: 'textarea', rows: 2, value: o.receipt_header, col: 1 },
                 { name: 'receipt_footer', label: 'Footer struk', type: 'textarea', rows: 2, value: o.receipt_footer, col: 1, help: 'mis. password Wi-Fi, sosial media' },
                 ...(BO.has('selforder') && BO.has('tables') ? [{ type: 'section', label: 'Pesan mandiri (QR meja)' }, { name: 'self_order', label: 'Terima pesanan dari QR meja', type: 'checkbox', value: o.self_order ?? 1, help: 'Matikan sementara bila dapur penuh/tutup. Cetak QR di tombol QR pada kartu outlet.' }] : []),
-                ...(BO.isOwner ? [{ name: 'is_active', label: 'Outlet aktif', type: 'checkbox', value: o.is_active }] : [])
+                ...(BO.isAdmin ? [{ name: 'is_active', label: 'Outlet aktif (khusus admin)', type: 'checkbox', value: o.is_active }] : [])
             ],
             onSubmit: async d => {
                 d.tz_offset_min = Number(d.tz_offset_min); d.day_cutoff_hour = Number(d.day_cutoff_hour); d.cash_rounding = d.rounding_on ? Number(d.rounding_step) : 0; delete d.rounding_on; delete d.rounding_step;

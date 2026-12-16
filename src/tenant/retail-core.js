@@ -3,6 +3,7 @@
 import '../../public/js/shared/retail.js';
 import '../../public/js/shared/money.js';
 import '../../public/js/shared/order-ops.js';
+import { HttpError } from '../lib/http.js';
 import { parseJson, actorName } from './base.js';
 import { audit, settings } from './master.js';
 import { consignShare, consignConfig } from './consign.js';
@@ -18,6 +19,21 @@ export function chunked(ids, fn, size = 90) {
     return out;
 }
 export const inList = n => Array(n).fill('?').join(',');
+
+/** Jenis supplier: beli putus, penitip konsinyasi, atau keduanya. */
+export const SUPPLIER_KINDS = { regular: 'Beli putus', consign: 'Konsinyasi (penitip)', both: 'Beli putus & konsinyasi' };
+export const supplierAllows = (s, ownership) => s.kind === 'both' || s.kind === (ownership === 'consign' ? 'consign' : 'regular');
+/** Tolak supplier yang jenisnya tidak cocok dengan kepemilikan barang (beli putus / titipan). */
+export function checkSupplierKind(t, supplierId, ownership) {
+    if (!supplierId) return null;
+    const s = t.db.one('SELECT * FROM suppliers WHERE id = ?', Number(supplierId));
+    if (!s) throw new HttpError(400, 'Supplier tidak ditemukan', 'bad_request');
+    if (!supplierAllows(s, ownership)) {
+        const need = ownership === 'consign' ? 'Konsinyasi (penitip)' : 'Beli putus';
+        throw new HttpError(400, `Supplier "${s.name}" berjenis ${SUPPLIER_KINDS[s.kind] || s.kind}. Barang ${ownership === 'consign' ? 'titipan' : 'beli putus'} butuh supplier berjenis ${need} atau Keduanya — ubah di Stok & Pembelian → Supplier.`, 'supplier_kind');
+    }
+    return s;
+}
 
 export function productsByIds(t, ids) {
     const u = [...new Set(ids.map(Number).filter(Boolean))];

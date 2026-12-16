@@ -171,6 +171,7 @@ const RESOURCES = {
             name: { type: 'str', required: true, max: 80, label: 'Nama supplier' }, phone: { type: 'str', max: 30, default: '' }, note: { type: 'str', max: 200, default: '' },
             email: { type: 'str', max: 120, default: '' }, address: { type: 'str', max: 200, default: '' }, bank: { type: 'str', max: 120, default: '' },
             pay_terms: { type: 'int', min: 0, max: 365, default: 30, label: 'Termin bayar (hari)' },
+            kind: { type: 'str', enum: ['regular', 'consign', 'both'], default: 'regular', label: 'Jenis supplier' },
             consign_scheme: { type: 'str', enum: ['percent_revenue', 'fixed_fee', 'net_price'], default: 'percent_revenue' },
             consign_value: { type: 'num', min: 0, max: 100000000, default: 70, label: 'Nilai skema konsinyasi' },
             discount_mode: { type: 'str', enum: ['store', 'proportional'], default: 'store' },
@@ -841,7 +842,7 @@ export function registerMaster(router) {
             outlets, channels: channels(t), payment_methods: paymentMethods(t), settings: settings(t),
             categories: t.db.all('SELECT * FROM categories ORDER BY sort, name'),
             product_categories: t.db.all('SELECT * FROM product_categories ORDER BY sort, name'),
-            suppliers: t.db.all('SELECT id, name, is_active, consign_scheme, consign_value, discount_mode, pay_terms FROM suppliers ORDER BY name'),
+            suppliers: t.db.all('SELECT id, name, kind, is_active, consign_scheme, consign_value, discount_mode, pay_terms FROM suppliers ORDER BY name'),
             role_perms: ROLE_PERMS, license: a.lic, features: features(t), media_url: mediaBase(t.env),
             me: { kind: a.kind, role: a.role, name: a.name, outlet_ids: a.outlet_ids }
         };
@@ -887,6 +888,7 @@ export function registerMaster(router) {
         retail_tax_label: { type: 'str', max: 20, default: 'PPN' },
         is_active: { type: 'bool', default: 1 }
     };
+    const adminOnlyOutlets = (t, a) => String(t.env.SINGLE_OWNER || '') === '1' && !a.sa && a.kind !== 'system';
     const checkOutletQuota = (t, a, excludeId) => {
         const max = a.lic ? a.lic.mo : 1;
         const active = t.db.val('SELECT COUNT(*) FROM outlets WHERE is_active = 1 AND id != ?', excludeId || 0);
@@ -894,6 +896,8 @@ export function registerMaster(router) {
     };
     router.on('POST', '/outlets', async (t, req, a) => {
         requirePerm(a, 'master', 'Hanya pemilik yang dapat menambah outlet');
+        // Edisi satu pemilik: outlet baru hanya dari admin (panel admin / akun admin)
+        if (adminOnlyOutlets(t, a)) throw forbidden('Outlet baru hanya bisa dibuat oleh admin. Hubungi admin untuk menambah outlet.', 'admin_only');
         const d = pick(await readJson(req), outletSpec);
         if (!d.has_books && !d.has_cafe) throw bad('Aktifkan minimal satu departemen (Buku atau Kafe)');
         if (d.is_active) checkOutletQuota(t, a);
@@ -911,6 +915,7 @@ export function registerMaster(router) {
         const d = pick(await readJson(req), outletSpec, { partial: true });
         if ((d.has_books ?? o.has_books) === 0 && (d.has_cafe ?? o.has_cafe) === 0) throw bad('Aktifkan minimal satu departemen (Buku atau Kafe)');
         if (d.code) d.code = d.code.toUpperCase();
+        if (d.is_active !== undefined && d.is_active !== o.is_active && adminOnlyOutlets(t, a)) throw forbidden('Mengaktifkan/menonaktifkan outlet hanya bisa dilakukan admin.', 'admin_only');
         if (d.is_active === 1 && !o.is_active) checkOutletQuota(t, a, o.id);
         return { item: t.db.update('outlets', o.id, d) };
     });

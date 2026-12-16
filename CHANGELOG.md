@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.1] — 2026-12-16
+
+### Baru
+- **Jenis supplier** (Stok & Pembelian → Supplier): *Beli putus*, *Konsinyasi (penitip)*, atau *Keduanya*. Skema bagi hasil hanya tampil untuk supplier konsinyasi. Pilihan supplier di PO, penerimaan, dan form judul menyesuaikan jenis barang; server menolak kombinasi yang tidak cocok (`supplier_kind`). Impor Excel membuat supplier baru dengan jenis yang sesuai. Supplier lama diisi otomatis dari produknya (migrasi v7).
+- **Peran admin**: outlet baru dan aktif/nonaktif outlet hanya dari admin (panel Superadmin → usaha → Outlet, endpoint `/api/admin/tenants/:id/outlets`). Pemilik melihat keterangan "Outlet baru dibuat oleh admin". Panel admin edisi pemilik menyembunyikan blok langganan.
+- **Fitur Konsinyasi** bisa dimatikan admin (menu, PO/penerimaan titipan, dan API `/t/consign/*` tertutup). *Inventori* berganti nama menjadi *Bahan baku kafe & resep*.
+
+### Diubah
+- `SUPERADMIN_EMAILS` dipindah dari `wrangler.jsonc` ke secret (`npx wrangler secret put SUPERADMIN_EMAILS`).
+- Skenario Buku 21/21 (baru: A2 outlet khusus admin, A3 jenis supplier, A4 saklar fitur & outlet oleh admin); data demo membuat Cabang 1 lewat admin lokal.
+
 ## [1.0.0] — 2026-12-16 · ReLa POS - Buku & Cafe
 
 Fork dari ReLa POS v2.9.2 sebagai aplikasi terpisah (Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`) di akun Cloudflare poskebabdotcom (`account_id` dikunci), domain **buku.kebabdotcom.id** untuk satu pemilik dengan banyak cabang. Riwayat di bawah versi ini adalah riwayat ReLa POS.

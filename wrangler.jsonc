@@ -46,7 +46,7 @@
     "SINGLE_OWNER": "1",
     // Alamat publik bucket foto (custom domain R2). Kosong = foto dilayani Worker dari R2 lewat /api/f/
     "MEDIA_URL": "",
-    "SUPERADMIN_EMAILS": "",
+    // SUPERADMIN_EMAILS (email admin) disimpan sebagai secret, bukan di sini: repo publik. `npx wrangler secret put SUPERADMIN_EMAILS`
     "TRIAL_DAYS": "14",
     "GRACE_DAYS": "3",
     "OUTLETS_PER_PACK": "1",
