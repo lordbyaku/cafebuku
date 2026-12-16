@@ -1,0 +1,375 @@
+// Skenario Toko Buku & Kafe: satu bill dua departemen, stok per judul, pembelian (PO → terima sebagian → HPP rata-rata),
+// transfer antar cabang, retur/tukar barang, refund, opname, konsinyasi, biaya & laba-rugi, offline minus, keamanan multi-cabang.
+// Jalankan terhadap server LOKAL dengan database baru: `npm run dev` lalu `node scripts/books-scenarios.mjs http://localhost:8787`.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import '../public/js/shared/money.js';
+import '../public/js/shared/order-ops.js';
+
+const { Money } = globalThis;
+const BASE = process.argv[2] || 'http://localhost:8787';
+if (!/localhost|127\.0\.0\.1/.test(BASE)) { console.error('Hanya untuk server lokal.'); process.exit(1); }
+
+const results = [], server500 = [];
+let current = '';
+async function t(name, fn) {
+    current = name;
+    try { await fn(); results.push({ name, ok: true }); process.stdout.write('.'); }
+    catch (e) { results.push({ name, ok: false, err: e.message.split('\n').slice(0, 4).join(' ') }); process.stdout.write('F'); }
+}
+async function call(method, path, body, headers = {}) {
+    const res = await fetch(BASE + '/api' + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined });
+    const text = await res.text();
+    let data; try { data = JSON.parse(text); } catch { data = { raw: text.slice(0, 200) }; }
+    if (res.status >= 500) server500.push(`[${current}] ${method} ${path} → ${res.status} ${text.slice(0, 200)}`);
+    return { status: res.status, data };
+}
+async function ok(method, path, body, headers) {
+    const r = await call(method, path, body, headers);
+    if (r.status >= 400) throw new Error(`${method} ${path} → ${r.status} ${JSON.stringify(r.data)}`);
+    return r.data;
+}
+async function fail(method, path, body, headers, status) {
+    const r = await call(method, path, body, headers);
+    if (r.status < 400 || (status && r.status !== status)) throw new Error(`${method} ${path} diharapkan gagal ${status || ''}, dapat ${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
+    return r.data;
+}
+const op = (type, order_id, payload = {}, extra = {}) => ({ op_id: randomUUID(), type, order_id, payload, at: Date.now(), ...extra });
+async function one(H, o) { return (await ok('POST', '/t/ops', { ops: [o] }, H)).results[0]; }
+const expectOk = (r, m = '') => { if (!r.ok) throw new Error(`${m} diharapkan OK, dapat ${r.code}: ${r.error}`); return r; };
+const expectCode = (r, code, m = '') => { if (r.ok || r.code !== code) throw new Error(`${m} diharapkan ${code}, dapat ${r.ok ? 'OK' : r.code + ': ' + r.error}`); return r; };
+
+// ---------------------------------------------------------------- penyiapan (satu pemilik)
+const stamp = Date.now();
+const email = `pemilik+${stamp}@contoh.id`;
+console.log(`Skenario Buku & Cafe → ${BASE}\n`);
+let reg = await call('POST', '/auth/register', { accept_terms: true, business_name: 'Toko Buku & Kafe Uji', owner_name: 'Pemilik', email, password: 'rahasia123', outlet_name: 'Toko Utama' });
+if (reg.status === 403 && reg.data.code === 'registration_closed') {
+    console.error('Database lokal sudah berisi usaha. Hapus .wrangler/state lalu jalankan ulang untuk skenario bersih.');
+    process.exit(1);
+}
+assert.equal(reg.status, 201, JSON.stringify(reg.data));
+const U = { authorization: 'Bearer ' + reg.data.access_token };
+
+await t('A1 pendaftaran kedua ditolak (satu pemilik), lisensi aktif tanpa batas outlet', async () => {
+    const r = await call('POST', '/auth/register', { accept_terms: true, business_name: 'Lain', owner_name: 'X', email: `x+${stamp}@contoh.id`, password: 'rahasia123' });
+    assert.equal(r.status, 403);
+    assert.equal(r.data.code, 'registration_closed');
+    const me = await ok('GET', '/auth/me', null, U);
+    assert.equal(me.tenant.license.state, 'active');
+    assert.ok(me.tenant.license.max_outlets >= 100);
+});
+
+let meta = await ok('GET', '/t/meta', null, U);
+const o1 = meta.outlets[0];
+await ok('PATCH', `/t/outlets/${o1.id}`, { service_rate: 5, tax_rate: 10, tax_on_service: true, tax_inclusive: false, cash_rounding: 0, retail_tax_rate: 11, has_books: true, has_cafe: true }, U);
+const o2 = (await ok('POST', '/t/outlets', { name: 'Cabang 1', code: 'CB1', has_books: true, has_cafe: false, tax_rate: 0, service_rate: 0, retail_tax_rate: 11 }, U)).item;
+meta = await ok('GET', '/t/meta', null, U);
+const pc = name => meta.product_categories.find(c => c.name === name);
+const catDrink = meta.categories.find(c => c.station === 'Bar');
+const mLatte = (await ok('POST', '/t/menus', { name: 'Kafe Latte', price: 28000, category_id: catDrink.id }, U)).item;
+
+const supOwned = (await ok('POST', '/t/suppliers', { name: 'Distributor Nusantara', pay_terms: 30 }, U)).item;
+const supConsign = (await ok('POST', '/t/suppliers', { name: 'Penulis Indie', consign_scheme: 'percent_revenue', consign_value: 70, discount_mode: 'store' }, U)).item;
+const supNet = (await ok('POST', '/t/suppliers', { name: 'Penerbit Kecil', consign_scheme: 'net_price', consign_value: 40000 }, U)).item;
+
+const prod = async (b) => (await ok('POST', '/t/products', b, U)).item;
+const pNovel = await prod({ name: 'Laut Senja', isbn: '978-0-306-40615-7', author: 'R. Andika', publisher: 'Penerbit Senja', category_id: pc('Fiksi').id, price: 89000, cost: 0 });
+const pKomik = await prod({ name: 'Petualang Kecil 1', author: 'Tim Kreatif', publisher: 'Penerbit Senja', category_id: pc('Komik').id, price: 45000 });
+const pPena = await prod({ name: 'Pulpen Gel Hitam', kind: 'merch', category_id: pc('Alat Tulis').id, price: 8000, taxable: true });
+const pIndie = await prod({ name: 'Puisi Kota Hujan', author: 'Penulis Indie', publisher: 'Mandiri', category_id: pc('Fiksi').id, price: 60000, ownership: 'consign', supplier_id: supConsign.id });
+const pNet = await prod({ name: 'Resep Rumahan', publisher: 'Penerbit Kecil', category_id: pc('Nonfiksi').id, price: 55000, ownership: 'consign', supplier_id: supNet.id });
+
+const staff = async (name, role, pin, outlets) => (await ok('POST', '/t/staff', { name, role, pin, outlet_ids: outlets }, U)).item;
+const sKasir1 = await staff('Kasir Utama', 'cashier', '1111', [o1.id]);
+const sKasir2 = await staff('Kasir Cabang', 'cashier', '2222', [o2.id]);
+const sMgr2 = await staff('Manajer Cabang', 'manager', '654321', [o2.id]);
+const sMgr1 = await staff('Manajer Utama', 'manager', '765432', [o1.id]);
+const APV = { approval: { staff_id: sMgr1.id, pin: '765432' } };
+async function device(outlet, name) {
+    const code = await ok('POST', '/t/pair-codes', { outlet_id: outlet.id, type: 'pos', name }, U);
+    const p = await ok('POST', '/auth/pair', { code: code.code });
+    return { H: { authorization: 'Bearer ' + p.access_token } };
+}
+async function staffH(dev, s, pin) { const r = await ok('POST', '/t/staff-login', { staff_id: s.id, pin }, dev.H); return { ...dev.H, 'x-staff-token': r.staff_token }; }
+const d1 = await device(o1, 'Kasir Utama'), d2 = await device(o2, 'Kasir Cabang');
+const K1 = await staffH(d1, sKasir1, '1111'), K2 = await staffH(d2, sKasir2, '2222');
+const sh1 = randomUUID(), sh2 = randomUUID();
+expectOk(await one(K1, op('shift.open', null, { shift_id: sh1, opening_cash: 500000 })));
+expectOk(await one(K2, op('shift.open', null, { shift_id: sh2, opening_cash: 300000 })));
+
+const stockOf = async (pid, outlet) => (await ok('GET', `/t/products/${pid}`, null, U)).stock.find(s => s.outlet_id === outlet).qty;
+const prodCost = async pid => (await ok('GET', `/t/products/${pid}`, null, U)).item.cost;
+
+// ---------------------------------------------------------------- pembelian
+let po;
+await t('B1 PO → terima sebagian → terima sisa: stok, HPP rata-rata, hutang & status PO', async () => {
+    po = (await ok('POST', '/t/stock-docs/po', { outlet_id: o1.id, supplier_id: supOwned.id, items: [{ product_id: pNovel.id, qty: 20, cost: 60000 }, { product_id: pKomik.id, qty: 30, cost: 30000 }, { product_id: pPena.id, qty: 100, cost: 4000 }] }, U)).item;
+    assert.equal(po.status, 'ordered');
+    const g1 = await ok('POST', '/t/stock-docs/grn', { po_id: po.id, invoice_no: 'INV-1', items: [{ product_id: pNovel.id, qty: 10, cost: 60000 }, { product_id: pKomik.id, qty: 30, cost: 30000 }, { product_id: pPena.id, qty: 100, cost: 4000 }] }, U);
+    assert.equal(g1.po.status, 'partial');
+    assert.equal(g1.item.total, 10 * 60000 + 30 * 30000 + 100 * 4000);
+    await fail('POST', '/t/stock-docs/grn', { po_id: po.id, items: [{ product_id: pNovel.id, qty: 11, cost: 60000 }] }, U, 400); // melebihi sisa PO
+    const g2 = await ok('POST', '/t/stock-docs/grn', { po_id: po.id, items: [{ product_id: pNovel.id, qty: 10, cost: 66000 }] }, U);
+    assert.equal(g2.po.status, 'received');
+    assert.equal(await stockOf(pNovel.id, o1.id), 20);
+    assert.equal(await prodCost(pNovel.id), 63000); // (10×60.000 + 10×66.000) / 20
+    const pay = await ok('GET', '/t/payables', null, U);
+    assert.equal(pay.items.find(x => x.id === supOwned.id).balance, 10 * 60000 + 30 * 30000 + 100 * 4000 + 10 * 66000);
+});
+await t('B2 penerimaan konsinyasi: stok masuk tanpa hutang & tanpa mengubah HPP; barang beda status ditolak', async () => {
+    const g = await ok('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: supConsign.id, ownership: 'consign', items: [{ product_id: pIndie.id, qty: 15, cost: 0 }] }, U);
+    assert.equal(g.item.total, 0);
+    await ok('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: supNet.id, ownership: 'consign', items: [{ product_id: pNet.id, qty: 10 }] }, U);
+    await fail('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: supConsign.id, ownership: 'consign', items: [{ product_id: pNovel.id, qty: 1 }] }, U, 400);
+    await fail('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: supConsign.id, ownership: 'consign', items: [{ product_id: pNet.id, qty: 1 }] }, U, 400); // titipan supplier lain
+    assert.equal(await stockOf(pIndie.id, o1.id), 15);
+});
+
+// ---------------------------------------------------------------- transaksi satu bill dua departemen
+let mixed;
+await t('C1 satu bill buku + kafe: pajak/service per departemen, stok berkurang, tiket dapur hanya kafe', async () => {
+    const id = randomUUID();
+    expectOk(await one(K1, op('order.open', id, { id, order_no: 'U-1', channel: 'dine_in', guests: 1 })));
+    const r = expectOk(await one(K1, op('order.add_items', id, { items: [
+        { id: randomUUID(), product_id: pNovel.id, name: 'x', price: 1, qty: 2 },
+        { id: randomUUID(), product_id: pPena.id, name: 'x', price: 1, qty: 3 },
+        { id: randomUUID(), product_id: pIndie.id, name: 'x', price: 1, qty: 1 },
+        { id: randomUUID(), menu_id: mLatte.id, name: 'Kafe Latte', price: 28000, qty: 2 }
+    ] })));
+    const o = r.order;
+    const novel = o.items.find(i => i.product_id === pNovel.id);
+    assert.equal(novel.price, 89000, 'harga dari katalog, bukan tablet');
+    assert.equal(novel.dept, 'book');
+    const tt = o.totals;
+    assert.equal(tt.service, 2800);                       // 5% × 56.000 (kafe saja)
+    assert.equal(tt.tax_cafe, Math.round((56000 + 2800) * 0.1));
+    assert.equal(tt.tax_book, Math.round(24000 * 0.11));  // pulpen kena PPN, buku tidak
+    expectOk(await one(K1, op('order.send', id, {})));
+    const paid = expectOk(await one(K1, op('order.pay', id, { payments: [{ method: 'cash', amount: tt.total + 100000 }], shift_id: sh1 })));
+    mixed = paid.order;
+    assert.equal(await stockOf(pNovel.id, o1.id), 18);
+    assert.equal(await stockOf(pPena.id, o1.id), 97);
+    const tickets = await ok('GET', `/t/tickets?outlet=${o1.id}`, null, U);
+    const mine = [...tickets.active, ...tickets.recent].filter(x => x.order_id === id);
+    assert.ok(mine.length >= 1, 'tiket kafe dibuat');
+    for (const tk of mine) assert.ok(tk.items.every(i => !/Laut|Pulpen|Puisi/.test(i.name)), 'buku tidak masuk tiket dapur');
+});
+await t('C2 laporan departemen & konsinyasi tercatat dari bill gabungan', async () => {
+    const d = await ok('GET', `/t/reports/departments?outlet=${o1.id}`, null, U);
+    const sp = Money.split(mixed, mixed.totals);
+    assert.equal(d.totals.book.total, sp.book.total);
+    assert.equal(d.totals.cafe.total, sp.cafe.total);
+    assert.equal(d.totals.book.total + d.totals.cafe.total, mixed.totals.total);
+    assert.equal(d.totals.book.consign_share, Math.round(60000 * 0.7));
+    const cs = await ok('GET', '/t/consign/summary', null, U);
+    const row = cs.items.find(x => x.id === supConsign.id);
+    assert.equal(row.supplier_share, 42000);
+    assert.equal(row.store_commission, 18000);
+    assert.equal(d.totals.book.cost, 2 * 63000 + 3 * 4000 + 42000);
+});
+await t('C3 outlet khusus buku menolak menu kafe; stok tidak cukup ditolak saat online', async () => {
+    const id = randomUUID();
+    expectOk(await one(K2, op('order.open', id, { id, order_no: 'C-1', channel: 'take_away' })));
+    expectCode(await one(K2, op('order.add_items', id, { items: [{ id: randomUUID(), menu_id: mLatte.id, name: 'Latte', price: 28000, qty: 1 }] })), 'dept_disabled');
+    expectCode(await one(K2, op('order.add_items', id, { items: [{ id: randomUUID(), product_id: pNovel.id, name: 'x', price: 1, qty: 1 }] })), 'stock_insufficient');
+    const boot = await ok('GET', '/t/bootstrap', null, K2);
+    assert.equal(boot.menus.length, 0, 'cabang khusus buku tidak memuat menu kafe');
+    expectOk(await one(K2, op('order.void', id, { reason: 'uji' }))).order;
+});
+
+// ---------------------------------------------------------------- transfer & keamanan multi-cabang
+let tf;
+await t('D1 transfer Utama → Cabang 1: dikirim (stok asal turun), diterima dengan selisih', async () => {
+    tf = (await ok('POST', '/t/stock-docs/transfer', { outlet_id: o1.id, to_outlet_id: o2.id, items: [{ product_id: pNovel.id, qty: 5 }, { product_id: pKomik.id, qty: 10 }] }, U)).item;
+    assert.equal(tf.status, 'sent');
+    assert.equal(await stockOf(pNovel.id, o1.id), 13);
+    assert.equal(await stockOf(pNovel.id, o2.id), 0, 'belum diterima');
+    await fail('POST', '/t/stock-docs/transfer', { outlet_id: o1.id, to_outlet_id: o2.id, items: [{ product_id: pNovel.id, qty: 999 }] }, U, 400);
+    const r = await ok('POST', `/t/stock-docs/${tf.id}/receive`, { items: [{ product_id: pNovel.id, qty: 5 }, { product_id: pKomik.id, qty: 9 }] }, U);
+    assert.equal(r.item.status, 'received');
+    assert.equal(r.item.data.short.length, 1);
+    assert.equal(await stockOf(pKomik.id, o2.id), 9);
+    await fail('POST', `/t/stock-docs/${tf.id}/receive`, {}, U, 400); // tidak bisa diterima dua kali
+});
+await t('D2 keamanan: kasir cabang tidak bisa menyentuh order/dokumen outlet lain; manajer cabang dibatasi outletnya', async () => {
+    // order outlet utama tidak bisa dibayar/diubah dari tablet cabang
+    const r = await one(K2, op('order.add_items', mixed.id, { items: [{ id: randomUUID(), product_id: pKomik.id, name: 'x', price: 1, qty: 1 }] }));
+    assert.ok(!r.ok);
+    // dokumen stok & katalog harga beli: kasir tidak berhak
+    await fail('GET', '/t/stock-docs', null, K2, 403);
+    await fail('POST', '/t/stock-docs/adjust', { outlet_id: o1.id, reason: 'x', items: [{ product_id: pNovel.id, qty: -1 }] }, K2, 403);
+    await fail('GET', `/t/book-stock?outlet=${o1.id}`, null, K2, 403);
+    // akun manajer (Back Office) dibatasi Cabang 1
+    const mEmail = `mgr+${stamp}@contoh.id`;
+    const nu = await ok('POST', '/t/users', { name: 'Manajer Cabang', email: mEmail, outlet_ids: [o2.id] }, U);
+    const ml = await ok('POST', '/auth/login', { email: mEmail, password: nu.temp_password });
+    const M = { authorization: 'Bearer ' + ml.access_token };
+    await fail('GET', `/t/book-stock?outlet=${o1.id}`, null, M, 403);
+    await fail('POST', '/t/stock-docs/transfer', { outlet_id: o1.id, to_outlet_id: o2.id, items: [{ product_id: pNovel.id, qty: 1 }] }, M, 403);
+    await fail('POST', '/t/stock-docs/adjust', { outlet_id: o1.id, reason: 'x', items: [{ product_id: pNovel.id, qty: -1 }] }, M, 403);
+    const docs = await ok('GET', '/t/stock-docs', null, M);
+    assert.ok(docs.items.every(d => d.outlet_id === o2.id || d.to_outlet_id === o2.id), 'hanya dokumen yang melibatkan cabangnya');
+    const rep = await ok('GET', '/t/reports/departments', null, M);
+    assert.equal(rep.totals.cafe.total, 0, 'laporan manajer cabang tidak memuat outlet utama');
+    await fail('GET', `/t/reports/departments?outlet=${o1.id}`, null, M);
+    // cek stok cabang lain dari kasir: boleh (hanya jumlah)
+    const av = await ok('GET', `/t/products/${pNovel.id}/availability`, null, K2);
+    assert.equal(av.outlets.find(x => x.id === o1.id).qty, 13);
+    // transfer yang dikirim manajer cabang: terima di cabang tujuan hanya oleh yang berhak atas tujuan
+    const back = (await ok('POST', '/t/stock-docs/transfer', { outlet_id: o2.id, to_outlet_id: o1.id, items: [{ product_id: pKomik.id, qty: 1 }] }, M)).item;
+    await fail('POST', `/t/stock-docs/${back.id}/receive`, {}, M, 403);
+    await ok('POST', `/t/stock-docs/${back.id}/receive`, {}, U);
+});
+
+// ---------------------------------------------------------------- retur, tukar barang, refund
+await t('E1 retur sebagian (kredit tukar) → dipakai bayar buku lain; stok & konsinyasi kembali', async () => {
+    const indie = mixed.items.find(i => i.product_id === pIndie.id);
+    const rid = 'RET' + Date.now();
+    expectCode(await one(K1, op('order.return', mixed.id, { return_id: rid, items: [{ item_id: indie.id, qty: 1 }], reason: 'x', method: 'cash' })), 'approval_required', 'kasir tanpa PIN manajer');
+    const r = expectOk(await one(K1, op('order.return', mixed.id, { return_id: rid, items: [{ item_id: indie.id, qty: 1 }], reason: 'Halaman rusak', method: 'exchange', ...APV })));
+    assert.equal(r.return.amount, 60000);
+    assert.equal(await stockOf(pIndie.id, o1.id), 15);
+    const cs = await ok('GET', '/t/consign/summary', null, U);
+    assert.equal((cs.items.find(x => x.id === supConsign.id) || { supplier_share: 0 }).supplier_share, 0, 'hak supplier dibatalkan');
+    expectCode(await one(K1, op('order.return', mixed.id, { return_id: 'RETX' + Date.now(), items: [{ item_id: indie.id, qty: 1 }], reason: 'lagi', method: 'cash', ...APV })), 'invalid', 'retur melebihi jumlah');
+    expectCode(await one(K1, op('order.refund', mixed.id, { reason: 'x', ...APV })), 'has_returns');
+    // pakai kredit tukar
+    const id = randomUUID();
+    expectOk(await one(K1, op('order.open', id, { id, order_no: 'U-2', channel: 'take_away' })));
+    const o = expectOk(await one(K1, op('order.add_items', id, { items: [{ id: randomUUID(), product_id: pKomik.id, name: 'x', price: 1, qty: 2 }] }))).order;
+    expectCode(await one(K1, op('order.pay', id, { payments: [{ method: 'exchange', amount: 90000, ref: rid }], shift_id: sh1 })), 'exchange_invalid', 'melebihi kredit');
+    const paid = expectOk(await one(K1, op('order.pay', id, { payments: [{ method: 'exchange', amount: 60000, ref: rid }, { method: 'cash', amount: o.totals.total - 60000 }], shift_id: sh1 }))).order;
+    assert.equal(paid.status, 'paid');
+    expectCode(await one(K1, op('order.pay', randomUUID(), { payments: [{ method: 'exchange', amount: 1, ref: rid }] })), 'order_not_found');
+});
+await t('E2 refund penuh: stok buku kembali, laporan departemen berkurang', async () => {
+    const id = randomUUID();
+    expectOk(await one(K1, op('order.open', id, { id, order_no: 'U-3', channel: 'take_away' })));
+    const o = expectOk(await one(K1, op('order.add_items', id, { items: [{ id: randomUUID(), product_id: pNet.id, name: 'x', price: 1, qty: 2 }, { id: randomUUID(), menu_id: mLatte.id, name: 'L', price: 28000, qty: 1 }] }))).order;
+    expectOk(await one(K1, op('order.pay', id, { payments: [{ method: 'qris', amount: o.totals.total }], shift_id: sh1 })));
+    assert.equal(await stockOf(pNet.id, o1.id), 8);
+    const before = (await ok('GET', `/t/reports/departments?outlet=${o1.id}`, null, U)).totals.book.consign_share;
+    expectOk(await one(K1, op('order.refund', id, { reason: 'batal beli', ...APV })));
+    assert.equal(await stockOf(pNet.id, o1.id), 10);
+    const after = (await ok('GET', `/t/reports/departments?outlet=${o1.id}`, null, U)).totals.book.consign_share;
+    assert.equal(before - after, 80000, 'harga titip nett 40.000 × 2 dibalik');
+});
+
+// ---------------------------------------------------------------- offline minus, opname, penyesuaian
+await t('F1 penjualan offline melebihi stok diterima & ditandai konflik stok', async () => {
+    const id = randomUUID(), at = Date.now() - 60000;
+    const r = (await ok('POST', '/t/ops', { ops: [
+        op('order.open', id, { id, order_no: 'C-OFF', channel: 'take_away' }, { offline: true, at, staff_id: sKasir2.id }),
+        op('order.add_items', id, { items: [{ id: randomUUID(), product_id: pNovel.id, name: 'Laut Senja', price: 89000, qty: 7 }] }, { offline: true, at, staff_id: sKasir2.id }),
+        op('order.pay', id, { payments: [{ method: 'cash', amount: 89000 * 7 }], shift_id: sh2 }, { offline: true, at, staff_id: sKasir2.id })
+    ] }, K2)).results;
+    r.forEach(x => expectOk(x));
+    assert.equal(await stockOf(pNovel.id, o2.id), -2);
+    const c = await ok('GET', '/t/reports/stock-conflicts', null, U);
+    assert.ok(c.negative.some(x => x.id === pNovel.id && x.qty === -2));
+    assert.ok(c.logs.length >= 1);
+});
+await t('F2 opname per rak: hasil hitung menggantikan stok sistem, selisih masuk kartu stok', async () => {
+    const so = (await ok('POST', '/t/stock-docs/opname', { outlet_id: o2.id }, U)).item;
+    await ok('PUT', `/t/stock-docs/${so.id}/counts`, { mode: 'add', counts: [{ product_id: pNovel.id, qty: 1 }, { product_id: pNovel.id, qty: 1 }] }, U);
+    await ok('PUT', `/t/stock-docs/${so.id}/counts`, { mode: 'set', counts: [{ product_id: pKomik.id, qty: 7 }] }, U);
+    const posted = (await ok('POST', `/t/stock-docs/${so.id}/post`, {}, U)).item;
+    assert.equal(posted.status, 'posted');
+    assert.equal(await stockOf(pNovel.id, o2.id), 2);
+    assert.equal(await stockOf(pKomik.id, o2.id), 7);
+    const moves = await ok('GET', `/t/products/${pNovel.id}/moves?outlet=${o2.id}`, null, U);
+    assert.ok(moves.items.some(m => m.type === 'opname' && m.qty === 4));
+});
+await t('F3 penyesuaian rusak & retur ke supplier mengurangi stok; nota kredit mengurangi hutang', async () => {
+    await ok('POST', '/t/stock-docs/adjust', { outlet_id: o1.id, reason: 'Rusak', items: [{ product_id: pPena.id, qty: -2 }] }, U);
+    assert.equal(await stockOf(pPena.id, o1.id), 95);
+    const before = (await ok('GET', '/t/payables', null, U)).items.find(x => x.id === supOwned.id).balance;
+    await ok('POST', '/t/stock-docs/preturn', { outlet_id: o1.id, supplier_id: supOwned.id, reason: 'Cacat cetak', items: [{ product_id: pKomik.id, qty: 2, cost: 30000 }] }, U);
+    const after = (await ok('GET', '/t/payables', null, U)).items.find(x => x.id === supOwned.id).balance;
+    assert.equal(before - after, 60000);
+});
+
+// ---------------------------------------------------------------- konsinyasi settlement, biaya, laba-rugi
+await t('G1 settlement konsinyasi: draf mengunci baris, bayar, baris baru masuk periode berikutnya', async () => {
+    // jual titipan lagi
+    const id = randomUUID();
+    expectOk(await one(K1, op('order.open', id, { id, order_no: 'U-4', channel: 'take_away' })));
+    const o = expectOk(await one(K1, op('order.add_items', id, { items: [{ id: randomUUID(), product_id: pIndie.id, name: 'x', price: 1, qty: 3 }] }))).order;
+    expectOk(await one(K1, op('order.pay', id, { payments: [{ method: 'cash', amount: o.totals.total }], shift_id: sh1 })));
+    const today = (await ok('GET', `/t/reports/departments?outlet=${o1.id}`, null, U)).to;
+    const s = (await ok('POST', '/t/consign/settlements', { supplier_id: supConsign.id, to: today }, U)).item;
+    assert.equal(s.total_supplier, 3 * 42000);
+    await fail('POST', '/t/consign/settlements', { supplier_id: supConsign.id, to: today }, U, 400); // tidak ada lagi yang terbuka
+    await ok('POST', `/t/consign/settlements/${s.id}/pay`, { note: 'Transfer BCA' }, U);
+    const det = await ok('GET', `/t/consign/settlements/${s.id}`, null, U);
+    assert.equal(det.item.status, 'paid');
+});
+await t('G2 biaya per departemen & laba-rugi terpisah konsisten', async () => {
+    const today = (await ok('GET', `/t/reports/departments?outlet=${o1.id}`, null, U)).to;
+    await ok('POST', '/t/expenses', { outlet_id: o1.id, dept: 'book', category: 'Gaji', amount: 100000, business_date: today }, U);
+    await ok('POST', '/t/expenses', { outlet_id: o1.id, dept: 'cafe', category: 'Listrik & air', amount: 50000, business_date: today }, U);
+    await ok('POST', '/t/expenses', { outlet_id: o1.id, dept: 'shared', category: 'Sewa', amount: 200000, business_date: today }, U);
+    await fail('POST', '/t/expenses', { outlet_id: o2.id, dept: 'cafe', category: 'Gaji', amount: 1, business_date: today }, U, 400); // cabang tanpa kafe
+    const p = await ok('GET', `/t/reports/pnl?outlet=${o1.id}&from=${today}&to=${today}`, null, U);
+    assert.equal(p.book.own_expenses, 100000);
+    assert.equal(p.cafe.own_expenses, 50000);
+    assert.equal(p.book.shared_expenses + p.cafe.shared_expenses, 200000);
+    assert.equal(p.total.net_profit, p.book.net_profit + p.cafe.net_profit);
+    for (const k of ['book', 'cafe']) assert.equal(p[k].net_profit, p[k].revenue - p[k].cogs - p[k].commission - p[k].stock_loss - p[k].opex);
+});
+await t('G3 shift: rekap per departemen & retur tunai mengurangi kas', async () => {
+    const id = mixed.id;
+    const novel = mixed.items.find(i => i.product_id === pNovel.id);
+    expectOk(await one(K1, op('order.return', id, { return_id: 'RETC' + Date.now(), items: [{ item_id: novel.id, qty: 1 }], reason: 'Salah beli', method: 'cash', ...APV })));
+    const res = expectOk(await one(K1, op('shift.close', null, { shift_id: sh1, closing_cash: 0 })));
+    const s = res.shift.summary;
+    assert.ok(s.by_dept && s.by_dept.book.total > 0 && s.by_dept.cafe.total > 0, 'rekap departemen');
+    assert.ok(s.return_cash > 0, 'retur tunai tercatat');
+    assert.equal(s.expected_cash, 500000 + s.cash_sales + s.cash_in - s.cash_out - s.refund_cash - s.return_cash);
+});
+
+// ---------------------------------------------------------------- katalog besar: impor & sinkron tablet
+await t('H1 impor katalog (cek dulu, lalu simpan) + stok awal + sinkron delta tablet', async () => {
+    const rows = Array.from({ length: 300 }, (_, i) => ({ name: `Judul Uji ${i + 1}`, author: `Pengarang ${i % 7}`, publisher: `Penerbit ${i % 5}`, category: i % 2 ? 'Fiksi' : 'Sejarah', price: 50000 + i * 100, cost: 30000, stock: 3, shelf: 'R' + (i % 10) }));
+    rows.push({ name: '', price: 1 }, { name: 'ISBN salah', isbn: '9780306406158', price: 1 });
+    const dry = await ok('POST', '/t/products/import', { rows, outlet_id: o2.id, dry_run: true }, U);
+    assert.equal(dry.errors.length, 2);
+    const okRows = rows.slice(0, 300);
+    const saved = await ok('POST', '/t/products/import', { rows: okRows, outlet_id: o2.id }, U);
+    assert.equal(saved.create, 300);
+    assert.ok(saved.categories.includes('Sejarah'));
+    let since = 0, n = 0, loops = 0;
+    for (; ;) {
+        const c = await ok('GET', `/t/catalog?since=${since}`, null, K2);
+        n += c.items.length; since = c.next; loops++;
+        if (c.done || loops > 20) break;
+    }
+    assert.ok(n >= 305, 'semua judul tersinkron: ' + n);
+    const delta = await ok('GET', `/t/catalog?since=${since}`, null, K2);
+    assert.equal(delta.items.length, 0);
+    // perbarui harga lewat kode (barcode internal yang dibuat saat impor)
+    const list = await ok('GET', '/t/products?q=Judul%20Uji&limit=5&sort=newest', null, U);
+    const again = await ok('POST', '/t/products/import', { rows: list.items.map(p => ({ name: p.name, barcode: p.barcode, price: 99000 })) }, U);
+    assert.equal(again.update, 5);
+    assert.equal(again.create, 0);
+    const after = await ok('GET', `/t/catalog?since=${since}`, null, K2);
+    assert.ok(after.items.length >= 5, 'perubahan harga ikut tersinkron');
+});
+await t('H2 promo penerbit: harga diskon & harga coret dari server', async () => {
+    await ok('POST', '/t/price-rules', { name: 'Senja Fest', scope: 'publisher', target: 'Penerbit Senja', pct: 20 }, U);
+    const id = randomUUID();
+    expectOk(await one(K1, op('order.open', id, { id, order_no: 'U-5', channel: 'take_away' })));
+    const o = expectOk(await one(K1, op('order.add_items', id, { items: [{ id: randomUUID(), product_id: pNovel.id, name: 'x', price: 1, qty: 1 }] }))).order;
+    assert.equal(o.items[0].price, 71200);
+    assert.equal(o.items[0].list_price, 89000);
+    expectOk(await one(K1, op('order.void', id, { reason: 'uji' })));
+});
+
+// ---------------------------------------------------------------- hasil
+console.log('\n');
+const failed = results.filter(r => !r.ok);
+for (const r of results) console.log(`${r.ok ? '✔' : '✖'} ${r.name}${r.ok ? '' : '\n    ' + r.err}`);
+if (server500.length) { console.log('\nError server 500:'); server500.forEach(x => console.log('  ' + x)); }
+console.log(`\n${results.length - failed.length}/${results.length} lulus${server500.length ? `, ${server500.length} error 500` : ''}`);
+process.exit(failed.length || server500.length ? 1 : 0);

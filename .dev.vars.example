@@ -1,0 +1,10 @@
+# Salin menjadi .dev.vars untuk development lokal. Di produksi gunakan `npx wrangler secret put <NAMA>`.
+JWT_SECRET=ganti-dengan-string-acak-minimal-32-karakter
+# Opsional: email reset password via Resend
+RESEND_API_KEY=
+# Superadmin khusus lokal (menimpa nilai di wrangler.jsonc)
+SUPERADMIN_EMAILS=admin@relapos.local
+# Opsional: asisten panduan AI (kunci gratis dari https://aistudio.google.com/apikey)
+GEMINI_API_KEY=
+# Opsional: header x-rows-read / x-rows-written per request (untuk scripts/capacity.mjs)
+DEBUG_METRICS=

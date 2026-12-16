@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f97316">
+    <title>Kebijakan Privasi — ReLa POS</title>
+    <link rel="icon" href="/icons/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" href="/icons/favicon-32.png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="/css/app.css">
+    <style>
+        .doc h2 { font-weight: 800; font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
+        .doc p, .doc li, .doc td { line-height: 1.7; color: #44403c; }
+        .doc ol, .doc ul { margin: .5rem 0 .5rem 1.25rem; }
+        .doc ol { list-style: decimal; } .doc ul { list-style: disc; }
+        .doc li { margin: .25rem 0; }
+    </style>
+</head>
+<!-- Disusun berdasarkan data penyelenggara; disarankan ditinjau ahli hukum. Ubah TERMS_VERSION di src/auth.js bila isi berubah. -->
+<body class="min-h-screen bg-stone-50">
+    <header class="bg-white border-b border-stone-200"><div class="max-w-3xl mx-auto px-4 h-16 flex items-center gap-3">
+        <a href="/"  class="shrink-0"><img src="/brand/relapos-icon.svg" alt="ReLa POS" class="w-9 h-9 block"></a>
+        <div class="font-bold">Kebijakan Privasi</div><a href="/syarat.html" class="ml-auto text-sm text-brand-600 font-semibold">Syarat & Ketentuan</a></div></header>
+    <main class="max-w-3xl mx-auto px-4 py-8 doc">
+        <p class="text-sm text-stone-500">Versi 16 Oktober 2026</p>
+        <p class="mt-3">Kebijakan ini menjelaskan bagaimana <b>Haritrisna Suryadimarta</b> ("Kami"), beralamat di Nasri RT 08 RW 03, Sidogede, Grabag, Kabupaten Magelang, Jawa Tengah, memproses data pribadi dalam layanan <b>ReLa POS</b>, sesuai Undang-Undang No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).</p>
+
+        <h2>1. Peran Kami</h2>
+        <ul>
+            <li>Untuk data <b>akun pemilik & staf</b>, Kami adalah <b>pengendali data</b>.</li>
+            <li>Untuk data yang Pengguna masukkan tentang <b>pelanggannya</b> (misalnya nama & nomor HP member), Pengguna adalah pengendali data dan Kami adalah <b>prosesor</b> yang memproses atas instruksi Pengguna.</li>
+        </ul>
+
+        <h2>2. Data yang Kami proses</h2>
+        <div class="overflow-x-auto"><table class="tbl border border-stone-200 my-2"><thead><tr><th>Data</th><th>Contoh</th><th>Tujuan</th></tr></thead><tbody>
+            <tr><td>Akun pemilik/manajer</td><td>Nama, email, nomor HP, password (disimpan sebagai hash)</td><td>Login, pemberitahuan, reset password, penagihan</td></tr>
+            <tr><td>Staf</td><td>Nama, peran, PIN (disimpan sebagai hash)</td><td>Login kasir, hak akses, jejak audit</td></tr>
+            <tr><td>Usaha & transaksi</td><td>Outlet, menu, harga, order, pembayaran, shift, stok</td><td>Menjalankan fitur kasir & laporan</td></tr>
+            <tr><td>Pelanggan Pengguna</td><td>Nama, nomor HP, poin</td><td>Fitur member & poin (bila diaktifkan)</td></tr>
+            <tr><td>Tamu yang memesan lewat QR meja</td><td>Nama panggilan (opsional), pesanan & catatan</td><td>Diteruskan ke kasir outlet untuk diproses (fitur Pesan mandiri, bila diaktifkan)</td></tr>
+            <tr><td>Teknis</td><td>Alamat IP, jenis perangkat, catatan error</td><td>Keamanan (pembatasan percobaan login), perbaikan gangguan</td></tr>
+            <tr><td>Pertanyaan ke Mode AI</td><td>Teks pertanyaan</td><td>Menjawab pertanyaan dari isi panduan</td></tr>
+        </tbody></table></div>
+
+        <h2>3. Pihak ketiga</h2>
+        <ul>
+            <li><b>Cloudflare</b> — infrastruktur server, basis data, dan penyimpanan cadangan.</li>
+            <li><b>Penyedia layanan AI pihak ketiga</b> — hanya bila Mode AI dipakai; teks pertanyaan dan potongan isi panduan dikirim ke penyedia untuk dijawab. Penyedia dapat memakai konten untuk meningkatkan layanannya, sehingga <b>jangan menulis data pribadi atau rahasia usaha di Mode AI</b>.</li>
+            <li><b>Penyedia email</b> — untuk mengirim email reset password & pemberitahuan.</li>
+        </ul>
+        <p>Data dapat diproses di pusat data di luar Indonesia milik penyedia di atas, dengan perlindungan yang setara sesuai UU PDP. Kami tidak menjual data pribadi.</p>
+
+        <h2>4. Keamanan</h2>
+        <ul>
+            <li>Koneksi terenkripsi (HTTPS); password & PIN disimpan sebagai hash; data tiap usaha disimpan terpisah.</li>
+            <li>Kunci API pihak ketiga disimpan terenkripsi; akses panel admin dibatasi.</li>
+            <li>Cadangan data dibuat secara berkala.</li>
+        </ul>
+
+        <h2>5. Penyimpanan</h2>
+        <p>Data disimpan selama akun aktif dan paling lama 90 hari setelah langganan berakhir, kecuali hukum mewajibkan penyimpanan lebih lama. Cadangan otomatis disimpan sekitar 35 hari. Catatan error disimpan 30 hari. Antrean pesanan QR meja disimpan 14 hari (pesanan yang diterima tetap tercatat sebagai transaksi).</p>
+
+        <h2>6. Hak Anda</h2>
+        <p>Sesuai UU PDP, Anda berhak mendapatkan informasi, mengakses dan memperoleh salinan, memperbaiki, menghapus, membatasi pemrosesan, serta menarik persetujuan atas data pribadi Anda. Pemilik usaha dapat mengekspor data melalui Back Office. Pelanggan dari usaha pengguna ReLa POS dapat mengajukan permintaan kepada usaha tersebut; Kami akan membantu usaha tersebut memenuhinya.</p>
+
+        <h2>7. Insiden data</h2>
+        <p>Bila terjadi kegagalan pelindungan data pribadi, Kami akan memberitahu Pengguna yang terdampak dan instansi terkait paling lambat 3 × 24 jam sesuai UU PDP.</p>
+
+        <h2>8. Perubahan kebijakan</h2>
+        <p>Kebijakan ini dapat diperbarui; perubahan penting diberitahukan melalui aplikasi atau email.</p>
+
+        <h2>9. Kontak</h2>
+        <p>Pertanyaan atau permintaan terkait data pribadi (akses, koreksi, penghapusan): Haritrisna Suryadimarta · WhatsApp <a href="https://wa.me/628562717803" class="text-brand-600 font-semibold">0856-2717-803</a> · Nasri RT 08 RW 03, Sidogede, Grabag, Kabupaten Magelang, Jawa Tengah. Permintaan dijawab paling lambat 3 × 24 jam pada hari kerja.</p>
+    </main>
+</body>
+</html>

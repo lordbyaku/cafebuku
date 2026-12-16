@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f97316">
+    <title>ReLa POS — Kontrol banyak outlet dalam satu dashboard</title>
+    <meta name="description" content="ReLa POS (Rekap Lancar): POS untuk kafe, restoran, dan usaha F&amp;B multi-outlet. Pantau dan kelola semua outlet dari satu dashboard, tetap jualan saat offline.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="ReLa POS">
+    <meta property="og:title" content="ReLa POS — Kontrol banyak outlet dalam satu dashboard">
+    <meta property="og:description" content="POS F&amp;B yang mudah dipelajari, tetap siap melayani saat offline, lalu sinkron kembali saat online.">
+    <meta property="og:url" content="https://pos.rela.my.id/">
+    <meta property="og:image" content="https://pos.rela.my.id/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="/icons/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" href="/icons/favicon-32.png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="stylesheet" href="/css/app.css">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+</head>
+<body class="min-h-screen">
+    <div class="min-h-screen grid lg:grid-cols-2">
+        <!-- Panel kiri: branding -->
+        <section class="hidden lg:flex flex-col justify-between bg-stone-900 text-white p-10">
+            <div class="flex items-center gap-3">
+                <img src="/brand/relapos-icon.svg" alt="ReLa POS" class="w-11 h-11 block">
+                <div><div class="font-extrabold text-lg tracking-tight leading-none">ReLa<span class="text-brand-500">POS</span></div><div class="text-stone-400 text-[11px] font-semibold tracking-[0.25em] mt-1">REKAP LANCAR</div></div>
+            </div>
+            <div>
+                <h1 class="text-4xl font-extrabold leading-tight">Kontrol banyak outlet<br><span class="text-brand-500">dalam satu dashboard.</span></h1>
+                <p class="mt-3 text-stone-400 max-w-md">Kelola POS F&amp;B dengan alur yang mudah dipelajari, tetap siap melayani saat offline, lalu sinkron kembali saat online.</p>
+                <ul class="mt-6 space-y-3 text-stone-300">
+                    <li><i class="fas fa-store text-brand-500 w-6"></i>Penjualan, shift, dan kas semua outlet terlihat dari satu dashboard</li>
+                    <li><i class="fas fa-wifi text-brand-500 w-6"></i>Kasir tetap jualan saat internet putus, sinkron otomatis saat online</li>
+                    <li><i class="fas fa-chair text-brand-500 w-6"></i>Meja, open bill, split bill, layar dapur & printer Bluetooth</li>
+                    <li><i class="fas fa-file-excel text-brand-500 w-6"></i>Laporan per outlet, sekali klik ke Excel</li>
+                    <li><i class="fas fa-tags text-brand-500 w-6"></i>Harga jelas per outlet, mulai Rp 100 ribu/bulan</li>
+                </ul>
+            </div>
+            <div class="text-stone-500 text-xs">© 2026 ReLa — Rekap Lancar · pos.rela.my.id</div>
+        </section>
+
+        <!-- Panel kanan: form -->
+        <main class="flex items-center justify-center p-5">
+            <div class="w-full max-w-md">
+                <div class="lg:hidden flex items-center gap-3 mb-6">
+                    <img src="/brand/relapos-icon.svg" alt="ReLa POS" class="w-10 h-10 block">
+                    <div><div class="font-extrabold text-lg tracking-tight leading-none"><span class="text-navy">ReLa</span><span class="text-brand-500">POS</span></div><div class="text-stone-400 text-[10px] font-semibold tracking-[0.25em] mt-1">REKAP LANCAR</div></div>
+                </div>
+
+                <div class="flex bg-stone-200/70 rounded-xl p-1 mb-5 text-sm font-semibold" id="tabs">
+                    <button data-view="login" class="tab flex-1">Masuk</button>
+                    <button data-view="register" class="tab flex-1">Daftar</button>
+                    <button data-view="pair" class="tab flex-1"><i class="fas fa-tablet-screen-button mr-1"></i>Perangkat Outlet</button>
+                </div>
+
+                <!-- Login -->
+                <form id="view-login" class="card p-6 space-y-4">
+                    <div><h2 class="text-xl font-bold">Masuk ke Back Office</h2><p class="text-sm text-stone-500">Untuk pemilik & manajer</p></div>
+                    <div><label class="label">Email</label><input name="email" type="email" required autocomplete="username" class="input"></div>
+                    <div><label class="label">Password</label><input name="password" type="password" required autocomplete="current-password" class="input"></div>
+                    <button class="btn-primary w-full py-3">Masuk</button>
+                    <button type="button" data-view="forgot" class="text-sm text-brand-600 w-full">Lupa password?</button>
+                </form>
+
+                <!-- Daftar -->
+                <form id="view-register" class="card p-6 space-y-3 hidden">
+                    <div><h2 class="text-xl font-bold">Daftar usaha baru</h2><p class="text-sm text-stone-500">Gratis trial 14 hari, tanpa kartu kredit</p></div>
+                    <div><label class="label">Nama usaha / brand</label><input name="business_name" required maxlength="80" class="input" placeholder="mis. Kopi Nusantara"></div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="label">Nama Anda</label><input name="owner_name" required maxlength="80" class="input"></div>
+                        <div><label class="label">No. HP</label><input name="phone" maxlength="30" class="input" inputmode="tel"></div>
+                    </div>
+                    <div><label class="label">Nama outlet pertama</label><input name="outlet_name" maxlength="80" class="input" value="Outlet Utama"></div>
+                    <div><label class="label">Email</label><input name="email" type="email" required class="input" autocomplete="username"></div>
+                    <div><label class="label">Password (min. 8 karakter)</label><input name="password" type="password" minlength="8" required class="input" autocomplete="new-password"></div>
+                    <label class="flex items-start gap-2 text-xs text-stone-600"><input name="accept_terms" type="checkbox" required class="mt-0.5 w-4 h-4 accent-orange-500">
+                        <span>Saya menyetujui <a href="/syarat.html" target="_blank" class="text-brand-600 font-semibold hover:underline">Syarat & Ketentuan</a> dan <a href="/privasi.html" target="_blank" class="text-brand-600 font-semibold hover:underline">Kebijakan Privasi</a> ReLa POS.</span></label>
+                    <button class="btn-primary w-full py-3">Daftar & mulai trial</button>
+                </form>
+
+                <!-- Lupa password -->
+                <form id="view-forgot" class="card p-6 space-y-4 hidden">
+                    <div><h2 class="text-xl font-bold">Lupa password</h2><p class="text-sm text-stone-500">Kami kirim tautan reset ke email Anda.</p></div>
+                    <div><label class="label">Email</label><input name="email" type="email" required class="input"></div>
+                    <button class="btn-primary w-full py-3">Kirim tautan reset</button>
+                    <button type="button" data-view="login" class="text-sm text-stone-500 w-full">Kembali ke login</button>
+                </form>
+
+                <!-- Reset password -->
+                <form id="view-reset" class="card p-6 space-y-4 hidden">
+                    <div><h2 class="text-xl font-bold">Buat password baru</h2></div>
+                    <div><label class="label">Password baru (min. 8 karakter)</label><input name="password" type="password" minlength="8" required class="input" autocomplete="new-password"></div>
+                    <button class="btn-primary w-full py-3">Simpan password</button>
+                </form>
+
+                <!-- Pairing perangkat -->
+                <form id="view-pair" class="card p-6 space-y-4 hidden">
+                    <div>
+                        <h2 class="text-xl font-bold">Pasangkan perangkat outlet</h2>
+                        <p class="text-sm text-stone-500">Untuk tablet kasir atau layar dapur. Minta <b>kode pairing 6 digit</b> dari pemilik/manajer di Back Office → Perangkat.</p>
+                    </div>
+                    <input name="code" required inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" class="input text-center text-3xl tracking-[0.5em] font-bold py-4" placeholder="••••••">
+                    <button class="btn-primary w-full py-3"><i class="fas fa-link"></i>Pasangkan</button>
+                    <p class="text-xs text-stone-500"><i class="fas fa-circle-info mr-1"></i>Gunakan Google Chrome versi terbaru di Android agar printer Bluetooth & mode offline berfungsi.</p>
+                </form>
+                <a href="/tutorial.html" class="block text-center text-sm text-stone-500 hover:text-brand-600 mt-5"><i class="fas fa-graduation-cap mr-1"></i>Panduan & training pengguna</a>
+                <div class="text-center text-xs text-stone-400 mt-2"><a href="/syarat.html" class="hover:text-brand-600">Syarat & Ketentuan</a> · <a href="/privasi.html" class="hover:text-brand-600">Kebijakan Privasi</a></div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/vendor/sweetalert2.all.min.js"></script>
+    <script src="/js/core/utils.js"></script>
+    <script src="/js/core/api.js"></script>
+    <script src="/js/core/pwa.js"></script>
+    <script src="/js/index.js"></script>
+</body>
+</html>

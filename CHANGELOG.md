@@ -1,0 +1,392 @@
+# Changelog
+
+## [2.9.2] — 2026-11-27
+
+### Perbaikan tutup hari
+- Tutup hari yang terlambat (mis. hari kemarin) tidak lagi ditolak karena shift **hari ini** sudah dibuka; yang menghalangi hanya shift pada hari bisnis itu atau sebelumnya. Skenario Q2.
+- Panduan: syarat tutup hari diperjelas & cara menyelesaikan order/shift lama yang tertinggal dari Back Office.
+
+### Baru — "Perlu perhatian" (lupa tutup shift / tutup hari)
+- Dashboard Back Office (manager & pemilik): shift lama yang belum ditutup (tombol Tutup shift), order terbuka dari hari lalu, hari yang belum ditutup (tombol **Tutup hari** & **Tutup semua berurutan**, lalu cetak Z-report). Juga di Laporan → Tutup Hari.
+- Tablet: banner kuning bila ada yang perlu diselesaikan; menu **Tutup hari** menawarkan hari yang terlewat lebih dulu (sebelumnya hanya hari ini).
+- Laporan → Shift selalu menampilkan shift yang masih buka, apa pun filter tanggalnya.
+- API `GET /api/t/attention`; tutup hari menolak tanggal yang belum berjalan / format salah. Skenario Q3. Data demo: hari riwayat ikut ditutup.
+
+## [2.9.1] — 2026-11-16
+
+### Layar pembayaran muat satu layar
+- Keypad angka mengisi sisa tinggi layar (tablet landscape/potret & desktop), tombol metode bayar lebih ringkas, dan daftar pembayaran digulir sendiri sehingga **Dibayar / Sisa / Kembalian selalu terlihat**. Di HP layar tetap bisa digulir.
+
+## [2.9.0] — 2026-11-06
+
+### Baru: situs rela.my.id + CMS di Superadmin
+- Landing page **https://rela.my.id** (Worker `rela-site`, folder `site/`): hero dengan laptop berisi dashboard pemilik & tablet berisi layar kasir (screenshot asli, data demo; foto menu demo dari Unsplash), fitur utama, untuk pemilik/kasir, promo "mulai Rp50rb/bulan", FAQ, tombol WhatsApp. www dialihkan ke domain utama; tanpa JavaScript, header keamanan ketat.
+- **Superadmin → Website**: edit teks hero, promo & harga, fitur, FAQ, ajakan, kontak WhatsApp, SEO, dan ganti gambar laptop/tablet. Simpan draf → Pratinjau (tautan rahasia 30 menit) → Terbitkan; batalkan draf. Konten di D1 `site_content` (migrasi 0007), gambar di R2 (`site/`).
+- Perbaikan tampilan: gambar "Untuk pemilik/kasir" tidak lagi tertarik (bingkai 16:10 + `object-fit`), kartu harga tidak terpotong di HP kecil, fitur 2 kolom di tablet, judul hero seimbang. Audit tata letak 9 lebar layar: `scripts/site-audit.mjs`.
+- Teks dari CMS selalu di-escape dan dibatasi panjangnya; teks kosong memakai isi bawaan. Unit test `test/site.test.js`.
+
+## [2.8.1] — 2026-10-28
+
+### Mode AI
+- Fitur tanya-jawab panduan kini bernama **Mode AI**: centang **Aktifkan Mode AI**, status "Mode AI aktif", keterangan jawaban, pesan gangguan & kuota, serta nama fitur di Back Office memakai istilah yang sama.
+- Mode AI memperkenalkan diri sebagai Mode AI ReLa POS.
+- Kebijakan Privasi & Syarat Ketentuan menyebut pengiriman pertanyaan ke penyedia layanan AI pihak ketiga (tanpa perubahan cara data diproses).
+
+## [2.8.0] — 2026-10-25
+
+### Baru: "Wajib buka shift" bisa dimatikan per outlet
+- Back Office → Outlet → ubah outlet → bagian **Kasir**: saklar **Wajib buka shift sebelum menerima pembayaran** (bawaan menyala, perilaku lama).
+- Bila dimatikan, kasir langsung bisa transaksi tanpa diminta buka shift; shift tetap bisa dibuka manual. Penjualan tetap masuk semua laporan, tetapi transaksi tanpa shift tidak ikut rekap kas & selisih per kasir.
+- Server mengikuti saklar ini (sebelumnya pembayaran online tanpa shift selalu ditolak). Skenario D8b (total 131).
+
+### Perbaikan
+- Audit transaksi dari tablet yang sempat offline kini tercatat pada **waktu kejadian** (keterangan "disinkron …" menunjukkan kapan data masuk). Sebelumnya void/batal/diskon/selisih kas tercatat di tanggal sinkron sehingga tidak ditemukan saat mencari audit per tanggal. "Kunjungan terakhir" pelanggan memakai waktu bayar.
+- Halaman Audit memfilter outlet & hak akses di server sebelum batas baris (sebelumnya 1000 catatan terbaru diambil dulu, outlet yang sepi bisa tidak tampil); batas 2000 catatan dengan pemberitahuan bila terpotong.
+
+## [2.7.2] — 2026-10-21
+
+### Keamanan
+- Judul dialog konfirmasi/isian/info kini ditampilkan sebagai teks biasa. Sebelumnya judul yang memuat data ketikan pengguna (mis. nama pelanggan, meja, menu) bisa ditafsirkan sebagai HTML saat dibuka pengguna lain (mis. owner).
+
+## [2.7.1] — 2026-10-21
+
+### Diskon nominal mengikuti batas persen
+- Diskon manual **nominal (Rp)** kini dihitung setara persen dari subtotal: di bawah "Batas diskon tanpa persetujuan" tidak perlu PIN manager (sebelumnya diskon nominal selalu butuh PIN — menyulitkan outlet tanpa manager).
+- Bila item dikurangi setelah diskon nominal dipasang sehingga diskonnya melewati batas, pembayaran ditahan sampai diskon diatur ulang atau disetujui manager (dicek di tablet & server; transaksi offline dicatat di audit).
+- Status persetujuan diskon ditentukan server (nilai dari tablet diabaikan).
+- Panduan & keterangan di Pengaturan diperbarui; skenario C1b (total 130) & unit test `discountPct`.
+
+## [2.7.0] — 2026-10-20
+
+### Baru: Paket Promo (bundle menu)
+- Back Office → Promo & Pelanggan → tab **Paket Promo**: beberapa menu dijual dengan satu harga. **Isi tetap** (menu + jumlah) dan **pilihan** (mis. "Pilih minuman": Es Teh / Cola +Rp 3.000; min/maks pilih), foto, deskripsi, harga per channel, pajak, urutan.
+- Form menampilkan **harga normal isi** dan berapa pelanggan **hemat**; kartu paket memberi peringatan bila ada isi yang nonaktif.
+- **Jadwal berlaku** seperti promo: hari, jam, tanggal, outlet, channel. Di luar jadwal paket tidak tampil di kasir maupun pesan QR, dan ditolak server.
+- Kasir & halaman pesan QR: kategori **Paket Promo** (label PAKET), pilihan isi seperti varian, isi tampil di keranjang, struk, riwayat transaksi, dan pesanan meja.
+- **Tiket dapur per stasiun**: isi paket dipecah ke Dapur/Bar masing-masing ("Paket: …"), termasuk cetak printer dapur dari tablet; void sebagian ikut mengurangi isi di tiket/KDS.
+- **Stok & HPP**: stok dipotong dari resep tiap isi (hanya bila Inventori aktif; Inventori nonaktif = paket tetap terjual tanpa potong stok). Laporan HPP & Margin memuat paket (isi tetap + pilihan termurah).
+- **Laporan**: paket di kategori "Paket Promo"; Rekap Menu punya kolom **Lewat Paket Promo** (porsi menu yang terjual sebagai isi paket); Menu Tidak Terjual menghitung penjualan lewat paket; Item Terjual menampilkan isi paket & waktu dapur gabungan.
+- Isi habis → paket HABIS; isi nonaktif/tidak dijual di outlet → paket disembunyikan. Ikut fitur "Promo, pelanggan & poin" (Basic & Pro). Transaksi offline yang membawa paket tetap diterima walau paket diubah/dihapus.
+- Panduan: pelajaran "Paket Promo (bundle menu)", langkah kasir, kuis & FAQ. Skenario uji PK1–PK7 (total 129) dan unit test `bundle.test.js`.
+
+## [2.6.0] — 2026-10-19
+
+### Pembulatan tunai bisa dinyalakan/dimatikan
+- Back Office → Outlet → Pengaturan: **Pembulatan tunai** kini berupa sakelar on/off; bila menyala, pilih kelipatan Rp 100 / Rp 500 / Rp 1.000.
+- **Default mati** untuk usaha & outlet baru (sebelumnya Rp 100). Outlet yang sudah ada tidak berubah.
+- Pembulatan tetap hanya untuk bagian yang dibayar tunai; QRIS/kartu/online ditagih persis. Panduan diperbarui.
+
+## [2.5.0] — 2026-10-16
+
+### Foto menu pindah ke R2
+- Foto menu baru disimpan di bucket R2 **`relapos-media`** (bukan lagi di database tenant), kunci `<id usaha>/<id foto>`, cache permanen.
+- **Domain gambar** (var `MEDIA_URL`, custom domain R2): foto untuk halaman tamu QR, kasir, dan Back Office dilayani langsung dari cache Cloudflare — tidak dihitung request Worker/Durable Object. Tanpa domain, foto lewat `/api/f/` dan dibaca Worker langsung dari R2 (tanpa membangunkan Durable Object).
+- Foto lama tetap tampil: disalin ke R2 saat pertama dibuka, dipindahkan otomatis tiap malam, atau sekaligus dari Superadmin → Sistem ("Pindahkan foto lama sekarang"); status foto tampil di panel Sistem.
+- Tablet menyimpan foto dari domain gambar di cache perangkat (aman offline).
+- Skenario uji MD1 (unggah, tayang, validasi, menu tamu) — total 122 skenario.
+
+## [2.4.0] — 2026-10-16
+
+### Baru: Pesan mandiri (QR meja) — paket Pro
+- **QR per meja** (kode rahasia acak): Back Office → Outlet & Meja → tombol **QR** → cetak semua (A4/PDF), uji, **Ganti kode** (QR lama langsung tidak berlaku). Saklar per outlet "Terima pesanan dari QR meja".
+- **Halaman tamu** `/pesan.html` (tanpa aplikasi/login): menu & harga dine-in outlet, kategori, cari, varian wajib/opsional dengan batas pilihan, catatan, nama panggilan, keranjang tersimpan di HP; status pesanan (menunggu → diterima + nomor order → atau ditolak + alasan) dengan pesan **"silakan lakukan pembayaran di kasir"**.
+- **Tablet kasir**: pop-up + bunyi + lencana "Pesanan QR"; **Terima & kirim ke dapur** (klaim atomik, satu tablet; order meja baru atau ditambahkan ke order meja yang terbuka; tiket dapur/KDS/printer seperti biasa) atau **Tolak** dengan alasan.
+- Fitur baru di panel superadmin ("Pesan mandiri (QR meja)"), bisa dimatikan per usaha; **tidak termasuk paket Basic**; butuh fitur Meja. Bekerja dengan KDS aktif maupun nonaktif.
+- Pengaman: batas per meja/outlet, rate limit WAF, kirim ulang tanpa dobel, harga & ketersediaan dihitung ulang server, resep/data lain tidak terlihat tamu, status pesanan hanya dari QR meja yang sama.
+- Syarat & Ketentuan (fitur paket) dan Kebijakan Privasi (nama panggilan tamu, simpan 14 hari) versi 16 Oktober 2026; panduan: modul "Pesan mandiri (QR meja)" + FAQ.
+
+### Perbaikan dari audit alur transaksi
+- **Pembayaran dengan shift yang sudah ditutup** (mis. ditutup paksa dari Back Office saat tablet offline) atau shift outlet lain kini dialihkan ke shift yang sedang buka di tablet tersebut — sebelumnya uang bisa tercatat di shift yang sudah tutup sehingga tidak masuk hitungan kas mana pun. Dicatat di Audit ("Bayar ke shift yang sudah tutup").
+- **Tutup hari** ditahan bila masih ada pesanan QR yang menunggu konfirmasi.
+- `scripts/demo-close.mjs` ikut menolak pesanan QR yang menunggu.
+- Skenario uji baru: SO1–SO5 (pesan mandiri, termasuk KDS nonaktif), AU1 (shift tertutup) — total 121 skenario.
+
+## [2.3.0] — 2026-10-16
+
+### Impor varian dari Excel
+- Template impor punya sheet **Varian** (Grup, Pilihan, Harga tambahan, Min pilih, Maks pilih; satu baris per pilihan, validasi angka) dan kolom **Varian** di sheet Menu (nama grup dipisah koma, mis. `Level Pedas, Topping`). Contoh: Level Pedas, Topping, Ukuran.
+- Server: grup varian dibuat/diperbarui lewat nama; pilihan bernama sama **mempertahankan ID** (dipakai tablet & transaksi offline) dan resepnya; grup yang tidak ditulis tidak berubah; kolom Varian kosong tidak mengubah varian menu.
+- Validasi dengan nama sheet & nomor baris: grup belum ada, min > maks, min melebihi jumlah pilihan, pilihan dobel, harga tambahan bukan angka (boleh negatif). Batas 200 grup × 40 pilihan.
+- **Unduh menu saat ini** ikut mengekspor varian & hubungannya → bisa diubah lalu diimpor balik tanpa mengubah ID.
+- Panduan, README, template umum diperbarui; skenario uji baru O1b (impor varian dipakai kasir: wajib pilih & harga tambahan).
+
+## [2.2.0] — 2026-10-16
+
+### Impor menu dari Excel
+- Menu & Harga → **Impor Excel** (sebelumnya Impor CSV):
+  - **Unduh template Excel** (.xlsx): sheet *Menu* dengan judul kolom & catatan, contoh, **daftar pilihan** kategori/stasiun (dari data usaha) & pajak (ya/tidak), validasi harga angka, header terkunci; sheet *Petunjuk*.
+  - **Unggah .xlsx langsung** (CSV tetap diterima), baris kosong dilewati; pesan error menyebut **nomor baris di Excel**.
+  - **Unduh menu saat ini** dalam format yang sama → ubah massal di Excel → impor kembali (menu dicocokkan lewat SKU/nama, tidak dobel).
+- Template umum untuk dibagikan: `templates/template-impor-menu.xlsx` (`node scripts/menu-template.mjs`); isi template di `public/js/shared/menu-template.js` dipakai bersama aplikasi & skrip.
+- Panduan: pelajaran "Impor banyak menu dari Excel" + FAQ (bisa dicari "impor", "upload", "template menu").
+- Unit test template (sheet, kolom, daftar pilihan, validasi).
+
+## [2.1.1] — 2026-10-16
+
+### Perbaikan
+- Back Office → Pengaturan → **Simpan channel, pembayaran & aturan** gagal dengan "$(...).map is not a function" (target waktu dapur per stasiun dibaca dengan `$` alih-alih `$$`). Sekarang tersimpan normal.
+- Unit test baru (`test/static.test.js`) memindai kode browser agar kesalahan `$(...)` dipakai seperti daftar tidak terulang.
+
+## [2.1.0] — 2026-10-16
+
+### Harga langganan per outlet
+- Langganan kini dihitung **per outlet aktif** (sebelumnya per paket 5 outlet). Harga per outlet: **Basic Rp 100.000/bulan** (Rp 1.000.000/tahun), **Pro Rp 200.000/bulan** (Rp 2.000.000/tahun). Trial tetap 14 hari untuk 1 outlet.
+- `OUTLETS_PER_PACK = 1`; kolom `tenants.outlet_packs` kini berarti jumlah outlet berlangganan (tanpa migrasi data).
+- Panel superadmin: "Jumlah outlet berlangganan", tagihan per outlet; Back Office → Pengaturan → Langganan menampilkan outlet berlangganan; pesan kuota outlet & ajakan upgrade Pro diperbarui.
+- Syarat & Ketentuan versi 16 Oktober 2026 (`TERMS_VERSION`), halaman login, panduan (harga per outlet, bisa dicari "harga"), README, pedoman merek.
+- Skenario uji: langganan 2 outlet = maksimal 2 outlet aktif, outlet ke-3 ditolak (`outlet_quota`).
+
+## [2.0.0] — 2026-10-16
+
+**ReLa POS — Rekap Lancar**: rilis bersih dengan merek, alamat, dan infrastruktur baru (belum ada data pelanggan yang perlu dipindah).
+
+### Merek
+- Nama produk **ReLa POS** (induk: ReLa — Rekap Lancar). Pesan utama: *Kontrol banyak outlet dalam satu dashboard.* Teks aplikasi: produk = "ReLa POS", penyedia = "admin ReLa".
+- Logo kit (`BRANDING/logo-kit/`): ikon aplikasi, maskable, `favicon.ico`, ikon iPhone, logo SVG di `public/brand/`, sertifikat training memakai logo lengkap.
+- Halaman login sesuai Brand Strategy v1.2; meta pratinjau tautan (Open Graph, `og-image.png`); manifest, judul tab, panduan, asisten AI, email, export Excel, struk tes printer, Syarat & Privasi memakai nama baru.
+- Nama berkas backup `relapos-backup-YYYY-MM-DD.json`.
+
+### Infrastruktur
+- Alamat **https://pos.rela.my.id**.
+- Worker `relapos`, D1 `relapos-core`, R2 `relapos-backup`; penyimpanan tablet (IndexedDB, cache service worker, kunci sinkron) dan salt enkripsi memakai nama `relapos`.
+- `scripts/superadmin.mjs --local` menerima email superadmin uji dari `.dev.vars` (akun uji lokal `*@relapos.local`).
+- Ikon kini berkas tetap dari logo kit (generator ikon lama dihapus).
+
+## [1.6.0] — 2026-10-13
+
+Laporan lengkap + ekspor Excel.
+
+### Baru
+- **Laporan dikelompokkan**: Penjualan · Menu · Kasir & Kas · Kontrol.
+- **Bulanan**: 12 bulan per tahun (transaksi, tamu, kotor, diskon, bersih, service, pajak, total, komisi, HPP, refund, rata-rata/trx) dibandingkan tahun lalu (% pertumbuhan) + rincian per outlet.
+- **Perbandingan**: bulan × outlet berdampingan + tahun lalu, grafik garis; ukuran total/bersih/transaksi/tamu/rata-rata.
+- **Kategori**: jumlah menu, produk terjual (%), penjualan (%), HPP, margin + grafik donat.
+- **Item Terjual**: detail per item (waktu pesan, selesai dapur, durasi, terlambat, channel, varian, catatan, harga, qty, diskon, kasir), filter kategori/menu/channel/status/cari, per halaman; maksimal 31 hari.
+- **Target waktu dapur per stasiun** (Pengaturan) untuk menandai item terlambat.
+- **Item Dibatalkan**: void & order batal dengan alasan, penyetuju, sudah ke dapur atau belum.
+- **Modifier & Varian**, **Menu Tidak Terjual** (dengan tanggal terakhir terjual), **Pajak per bulan**.
+- **Transaksi**: filter metode pembayaran; kolom dibayar, kembalian, promo, catatan; paginasi di server.
+- Tombol **◀ ▶** di filter periode untuk menggeser periode (hari/minggu/bulan sebelumnya).
+- **Export Excel (.xlsx)** di semua laporan, transaksi, mutasi stok & pelanggan: judul + usaha/outlet/periode/filter, header berwarna, kolom & header dibekukan, autofilter, format Rupiah/persen/tanggal, baris TOTAL dengan rumus SUBTOTAL, multi-sheet. Menggantikan CSV.
+- Panduan: materi & FAQ untuk semua laporan baru (bisa dicari).
+- Pesan ramah saat terkena batas permintaan (HTTP 429).
+
+## [1.5.4] — 2026-10-12
+
+### Perbaikan
+- **"Hari ini" di Back Office mengikuti hari bisnis outlet** (zona waktu + jam pergantian hari, default 04:00). Sebelumnya memakai tanggal kalender perangkat, sehingga lewat tengah malam penjualan seolah Rp 0 karena transaksi masih tercatat di hari bisnis sebelumnya. Keterangan "Hari bisnis masih … sampai pukul 04:00" tampil di filter tanggal. Tanggal default laporan & statistik superadmin di server memakai aturan yang sama.
+- **Hanya domain sendiri**: alamat `*.workers.dev` dan URL pratinjau versi dimatikan (tidak ada jalan pintas melewati aturan WAF); domain produksi dicatat di `wrangler.jsonc`. README: panduan ganti domain.
+
+## [1.5.3] — 2026-10-12
+
+### Perbaikan
+- Superadmin yang dibuat lewat `scripts/superadmin.mjs` (tanpa usaha/tenant) tidak bisa membuka panel admin ("Akun ini bukan superadmin"). Akun superadmin tanpa usaha kini diterima untuk panel admin; data usaha, realtime & asisten AI tetap butuh akun yang terhubung ke usaha.
+- `scripts/superadmin.mjs` berjalan di Windows (SQL lewat file sementara, tanpa shell; hash tidak tampil).
+
+## [1.5.2] — 2026-10-12
+
+Audit keamanan & bug menyeluruh.
+
+### Keamanan
+- **[Kritis] Pendaftaran email superadmin diblokir.** Status superadmin berasal dari daftar email tanpa verifikasi; email superadmin yang belum terdaftar bisa didaftarkan siapa pun (lewat halaman daftar maupun akun manajer tenant) dan langsung menjadi superadmin. Kini ditolak; akun superadmin dibuat lewat `node scripts/superadmin.mjs <email>`.
+- **[Tinggi] XSS tersimpan lewat ID order/item/shift** dari tablet yang dimanipulasi ke dashboard pemilik: server kini hanya menerima ID & nomor order berkarakter aman, ID payload harus sama dengan ID operasi; tampilan juga meng-escape ID.
+- **[Sedang] Data pelanggan (nama, HP), bahan & supplier** tidak lagi bisa dibaca layar dapur/staf tanpa izin.
+- **[Sedang] Login**: batas percobaan per email+IP dan per IP (tidak bisa lagi mengunci akun pemilik dari mana saja; tebak banyak email dari satu IP diblokir); waktu respons sama untuk email terdaftar/tidak.
+- **[Sedang] Langganan habis tidak bisa diakali** dengan menandai transaksi sebagai offline (offline hanya diterima untuk transaksi sebelum langganan berakhir + tenggang).
+- PIN salah 5× terkunci 15 menit (sebelumnya 5) dan tercatat di audit.
+- Ekspor CSV: sel berawalan = + - @ dinetralkan (CSV/formula injection di Excel).
+- Header keamanan: HSTS dan `nosniff` pada semua respons; foto menu disajikan dengan CSP sandbox.
+
+### Perbaikan bug
+- Pembayaran order yang shift-nya sudah ditutup masuk ke shift yang sedang buka (sebelumnya kas tercatat di shift yang sudah tutup sehingga rekap kas salah).
+- Transaksi (offline) yang masuk ke hari yang sudah ditutup dicatat di audit (`after_day_close`).
+
+### Pengujian
+- Skenario S1–S8 (uji serangan) + F1 diperbarui; 113 skenario lulus 2× berturut-turut; smoke, unit, pemulihan lulus.
+
+## [1.5.1] — 2026-10-12
+
+### Perbaikan
+- **Printer BLE di HP**: data dikirim per 20 byte (ukuran aman semua HP; sebelumnya 180 byte yang hanya cocok di tablet tertentu), daftar layanan BLE ditambah (chip FFE0, AE30, FEE7, FF80, FFB0), karakteristik tulis tanpa respons diutamakan, sambung ulang otomatis setelah halaman dimuat ulang (bila browser mendukung), deteksi Bluetooth mati, dan petunjuk jelas (iPhone tidak didukung, printer masih tersambung ke perangkat lain, izin Lokasi/Perangkat sekitar).
+- **Shift tertinggal tidak lagi memblokir tutup hari**: Laporan → Shift → **Tutup shift** dari Back Office (pemilik/manajer, isi kas aktual, tercatat di audit) untuk tablet rusak/hilang/dicabut atau kasir lupa tutup.
+- **Order terbuka yang tertinggal** bisa dibatalkan dari Transaksi → detail → **Batalkan order**. Pesan gagal tutup hari kini menunjukkan cara menyelesaikannya.
+
+### Pengujian
+- Skenario Q1 (shift di tablet yang dicabut → tutup dari Back Office → tutup hari); 105 skenario lulus.
+
+## [1.5.0] — 2026-10-05
+
+### Baru
+- **Paket Basic / Pro otomatis.** Kolom `plan` per tenant (migrasi `0006`). Basic menonaktifkan Layar Dapur (KDS) & Inventori; Pro semua fitur; masa trial selalu semua fitur. Fitur berlaku = pengaturan manual superadmin **dan** batas paket, ditegakkan di server, dihitung ulang tiap malam (mis. saat trial berakhir).
+- Superadmin: pilih paket saat perpanjang dengan **hitung tagihan otomatis** (bulanan/tahunan × jumlah paket, tercatat di riwayat), tombol "Ubah ke Basic/Pro", lencana paket di daftar tenant, fitur di luar paket dikunci ("Paket Pro"). Back Office menampilkan paket & ajakan upgrade.
+- `scripts/capacity.mjs`: simulasi kapasitas & proyeksi kuota Cloudflare.
+
+### Perbaikan bottleneck (ditemukan simulasi kapasitas)
+- **Backup, pemulihan & ekspor dialirkan** (NDJSON, unggahan multipart R2, paginasi keyset). Sebelumnya seluruh data dijadikan satu teks di memori → backup tenant besar akan gagal setelah ±1–2 bulan (batas memori 128 MB). Backup lama (v1) tetap bisa dipulihkan.
+- **Dashboard & daftar transaksi** tidak lagi dimuat ulang setiap penjualan: paling sering tiap 60/30 detik dan hanya saat tab terlihat. "Transaksi terakhir" per outlet dari cache (sebelumnya membaca semua order 7 hari tiap muat). Pada outlet ramai ini mencegah jutaan baris dibaca per hari.
+- **Daftar transaksi** memakai halaman di database (LIMIT/OFFSET + COUNT), tidak memuat seluruh rentang tanggal.
+- **Pairing tablet**: batas percobaan hanya menghitung kode yang salah — memasangkan banyak tablet sekaligus dari satu lokasi tidak lagi terblokir.
+- Paket Basic: meminta aktifkan KDS/Inventori sekarang ditolak dengan jelas (sebelumnya diam-diam "tanpa perubahan").
+
+### Pengujian
+- Skenario P1–P2 (paket); total 104 skenario lulus; uji unit backup streaming 30 MB (multipart) + pemulihan; simulasi kapasitas 10 outlet × 100 transaksi bersamaan: 0 error.
+
+## [1.4.0] — 2026-10-04
+
+Perbaikan tahap 1 dari audit kelayakan jual.
+
+### Keamanan (anti-curang)
+- **Persetujuan manager offline tidak bisa dipalsukan lagi.** Sebelumnya operasi offline cukup membawa ID manager. Kini tablet mengenkripsi PIN manager untuk server (RSA-OAEP per tenant); server memverifikasi PIN saat sinkron, bukti terikat ke satu operasi (tidak bisa dipakai ulang), tebakan salah ikut kunci 5×. Format lama tanpa bukti ditolak.
+- **Hash PIN server tidak lagi dikirim ke tablet.** Tablet memakai verifier terpisah (`pin_check`, PBKDF2 100.000 iterasi, salt berbeda). Staff lama mendapat verifier setelah login online sekali.
+- PIN manager tidak pernah tersimpan terbuka di antrean tablet (sebelumnya bisa, bila operasi tertunda saat online).
+- Audit menandai persetujuan offline (`approval_offline`).
+
+### Baru
+- **Backup & pemulihan**: backup harian ke R2 (35 hari, termasuk PIN, kunci, foto), "Backup sekarang" & "Pulihkan" di superadmin (konfirmasi nama usaha, cadangan otomatis sebelum pulih). Aktif setelah R2 diaktifkan.
+- **Impor menu CSV** dengan pratinjau, validasi per baris, kategori otomatis, pembaruan berdasarkan SKU/nama.
+- **Superadmin → Sistem**: log error server, status email/backup/AI; cron harian (bersih-bersih + ringkasan error via email).
+- **Email**: dukungan Cloudflare Email Service (binding `EMAIL`) selain Resend. "Lupa password" kini jujur bila email belum aktif.
+- **Syarat & Ketentuan** dan **Kebijakan Privasi** (draf, UU PDP); persetujuan wajib saat daftar dan versinya dicatat.
+- Domain produksi sendiri (APP_URL).
+
+### Perbaikan (ditemukan simulasi)
+- Impor: harga berupa teks (mis. "gratis") sempat lolos sebagai Rp 0 — kini ditolak.
+- Impor: kategori sama beda huruf besar/kecil sempat dibuat dua kali — kini satu.
+
+### Pengujian
+- Skenario G7–G10 (anti-curang) & O1–O3: total 102 skenario, 3× berturut-turut lulus; uji pemulihan backup end-to-end; smoke & unit lulus.
+- Migrasi: D1 `0005_error_events.sql`; skema tenant v2 (`staff.pin_check`) otomatis.
+
+## [1.3.1] — 2026-10-03
+
+Simulasi lanjutan fitur per tenant (96 skenario + 13 uji round robin AI, 3× berturut-turut lulus).
+
+### Perbaikan
+- Meja nonaktif: pasang/pindah meja dari tablet yang belum memuat ulang data kini ditolak jelas saat online (sebelumnya diterima). Operasi offline tetap diterima.
+- Pelanggan nonaktif: id pelanggan juga dibuang saat **buka order** (sebelumnya hanya saat ubah order).
+- Inventori dinyalakan lagi setelah sempat nonaktif: Back Office menampilkan **pengingat stock opname** beserta periodenya (bisa ditutup setelah opname).
+- Asisten AI: tenant yang fiturnya dimatikan mendapat pesan "tidak aktif untuk usaha Anda" (sebelumnya tertutup pesan "belum diaktifkan").
+- Status fitur di panel superadmin diselaraskan ulang dari tenant setiap malam / saat "Perbarui statistik"; kegagalan pencatatan memberi pesan jelas.
+
+### Pengujian
+- Skenario N1–N10: promo & pelanggan saat offline, order berjalan saat fitur dimatikan, WebSocket KDS ditolak, tiket dapur tetap untuk printer, pengingat opname, AI per usaha, input superadmin aneh, cermin panel menyimpang, semua fitur mati sekaligus.
+- test/ai-keys.test.js: giliran merata, limit per menit/harian, kunci ditolak, gangguan jaringan, model salah, semua kunci istirahat, secret berganti, 30 permintaan bersamaan.
+
+## [1.3.0] — 2026-10-03
+
+### Baru
+- **Fitur per tenant** — Superadmin → detail tenant → bagian **Fitur**: aktifkan/nonaktifkan per usaha
+  (tercatat di riwayat langganan, tampil di daftar tenant):
+  | Fitur | Jika dinonaktifkan |
+  |---|---|
+  | Layar Dapur (KDS) | Perangkat KDS tidak bisa dipasangkan; KDS yang sudah terpasang ditolak. Kasir tetap bisa "Kirim" & mencetak tiket dapur. Peran "Dapur" disembunyikan. |
+  | Meja & denah | Tab Meja, pilih/pindah meja, dan kelola Area & Meja disembunyikan & ditolak server. Dine-in tetap bisa ("Makan di tempat"). |
+  | Inventori & resep | Menu Inventori & editor resep disembunyikan; penjualan tidak memotong stok; endpoint stok ditolak. Resep lama tetap tersimpan. |
+  | Promo, pelanggan & poin | Promo tidak dikirim ke kasir & ditolak server, data pelanggan/poin tidak dipakai (cukup nama pemesan). Diskon manual tetap ada. |
+  | Asisten AI panduan | Panduan hanya memakai pencarian. |
+- Penegakan di server (Durable Object), bukan hanya disembunyikan di layar. Default semua aktif (tenant lama tidak berubah).
+- Migrasi `0004_tenant_features.sql`. Skenario simulasi M1–M4 (86 skenario).
+
+
+## [1.2.1] — 2026-10-03
+
+### Perbaikan
+- API key Gemini format baru (`AQ.…`, mengandung titik) ditolak "Format API key tidak valid". Kini format lama `AIza…` dan baru `AQ.…` diterima.
+- Batas token jawaban AI dinaikkan (model Gemini 3 memakai sebagian token untuk "berpikir", jawaban bisa terpotong).
+
+
+## [1.2.0] — 2026-10-03
+
+### Baru
+- **Superadmin → Asisten AI**: kelola sampai **5 API key Gemini** dari panel (tanpa terminal).
+  - Kunci diuji ke Google sebelum disimpan, disimpan terenkripsi AES-GCM (turunan `JWT_SECRET`), hanya 4 karakter terakhir yang ditampilkan.
+  - **Round robin + failover**: tiap pertanyaan memakai kunci giliran berikutnya; bila gagal langsung pindah ke kunci lain.
+    Kunci kena limit per menit / kuota harian / ditolak otomatis diistirahatkan (cooldown) lalu dipakai lagi.
+  - Status per kunci (jumlah panggilan, gagal, error terakhir), tombol Uji, Pulihkan, Nonaktifkan, Ganti nama, Hapus.
+  - Model Gemini dan batas harian (per usaha & total) bisa diubah dari panel; nilai di `wrangler.jsonc` menjadi default.
+- Migrasi `0003_ai_keys.sql` (tabel `ai_keys`, `app_settings`).
+
+
+## [1.1.0] — 2026-10-03
+
+### Baru
+- **Asisten "Tanya Panduan"** di halaman tutorial (tombol mengambang, layar penuh di HP).
+  - Pencarian panduan berbahasa Indonesia (BM25 + sinonim istilah kasir: void/batal, struk/nota, QRIS/non-tunai, dll.).
+    Gratis, tanpa login, tetap jalan offline. Jawaban berisi potongan pelajaran + tautan langsung ke pelajarannya.
+  - Jawaban AI opsional lewat **Gemini** (`POST /api/assist`): Worker memilih potongan panduan yang relevan, Gemini merangkum
+    jawaban hanya dari potongan tersebut dan mencantumkan sumbernya. Aktif bila secret `GEMINI_API_KEY` diisi;
+    wajib login akun/perangkat; dibatasi per usaha (`AI_TENANT_DAILY`) dan total (`AI_DAILY_LIMIT`).
+    Gagal/kuota habis/offline → otomatis kembali ke pencarian.
+- Isi panduan dipisah ke `public/js/tutorial-content.js` (dipakai halaman tutorial dan Worker).
+
+
+## [1.0.1] — 2026-10-03
+
+Hasil simulasi menyeluruh (`npm run scenarios`, 82 skenario: harga, modifier, void, diskon, promo, pembayaran,
+refund, meja, offline, hak akses, input aneh, operasi bersamaan, fuzz 120 order + cek konsistensi laporan & kas).
+
+### Keamanan
+- **Kunci penyimpanan acak per tenant** (`tenants.do_key`, migrasi `0002`). Sebelumnya data tenant dialamatkan
+  dengan nomor urut ID; jika database inti dibuat ulang, tenant baru bisa mendapat penyimpanan tenant lama.
+  Tenant lama tetap memakai kunci `tenant:<id>`. Durable Object kini menolak konteks tenant yang tidak cocok
+  dan menolak inisialisasi ulang oleh tenant lain.
+
+### Perbaikan
+- Request yang ditolak Durable Object sebelum body dibaca membuat request **berikutnya** gagal 500
+  ("Can't read from request stream"). Body kini dibaca penuh di Worker sebelum diteruskan.
+- Sisa tagihan < setengah satuan pembulatan setelah non-tunai (mis. QRIS 103.910 dari 103.950) tidak bisa
+  diselesaikan karena "uang pas" tunai Rp 0 ditolak. Baris tunai Rp 0 kini dihitung untuk pembulatan.
+- Approval offline dengan manager tidak dikenal/tidak berwenang membuat operasi tersangkut di antrean tablet;
+  kini ditolak sebagai aturan bisnis (tersimpan, tidak diulang terus).
+- Diskon persen > 100% ditolak.
+- Jumlah item harus bilangan bulat 1–9999 (teks/pecahan sebelumnya diam-diam jadi 1).
+- Nominal pembayaran negatif/bukan angka ditolak dengan pesan jelas (sebelumnya diam-diam dibuang).
+- Superadmin lokal dipisah lewat `.dev.vars` (`SUPERADMIN_EMAILS`) agar tidak bentrok dengan produksi.
+
+## [1.0.0] — 2026-10-02
+
+Rilis pertama (Cloudflare Full). Plan: [PLAN-CLOUDFLARE.md](PLAN-CLOUDFLARE.md).
+
+### Fase 1 — Fondasi
+- Worker tunggal (API + aset statis), D1 `CORE`, Durable Object `TenantDO` (SQLite per tenant), migrasi skema berversi.
+- Auth owner/manajer (PBKDF2 + JWT + refresh token berotasi), lupa/reset password (Resend opsional), rate limit login/pairing.
+- Lisensi: trial 14 hari (1 outlet), paket per 5 outlet, masa tenggang 3 hari.
+- Outlet (pajak PBJT, service, pembulatan tunai, zona waktu, jam tutup hari), area & meja, staff + PIN (manager wajib 6 digit, lockout 5x salah), hak akses per peran/kustom.
+- Pairing perangkat dengan kode 6 digit, cabut perangkat seketika.
+- Master menu: kategori, menu, grup modifier/varian, foto (WebP), override harga/ketersediaan per outlet.
+- Panel superadmin (`admin.html`) menggantikan WEB APP MANAGEMENT.
+
+### Fase 2 — Kasir (POS)
+- Login PIN (online & offline), shift (modal, kas masuk/keluar, buka laci, tutup + selisih), tutup hari (Z-report).
+- Order dine-in/take away/online, modifier & catatan, open bill, kirim dapur per stasiun, tahan item, void (PIN manager), diskon item/order, promo, pelanggan.
+- Pembayaran multi metode & split, pembulatan khusus tunai, struk (ESC/POS Web Serial/BLE/RawBT/print browser), WhatsApp, cetak ulang, refund.
+- Meja: denah per area, status realtime, pindah/gabung/split bill.
+
+### Fase 3 — Dashboard pusat & laporan
+- Dashboard multi-outlet realtime (KPI vs periode sebelumnya, per jam/hari per outlet, channel, status outlet, feed transaksi).
+- Transaksi lintas outlet (filter, detail, refund, CSV), laporan harian/menu/kasir/shift/pembayaran & channel/pajak/tutup hari/audit/HPP.
+
+### Fase 4 — Dapur
+- KDS realtime (timer warna, Mulai/Siap, centang item, riwayat & panggil ulang, suara, cetak tiket otomatis).
+
+### Fase 5 — Offline
+- Cache bootstrap IndexedDB, outbox operasi idempotent, sinkron otomatis, operasi offline dicatat atas nama staff pelakunya, service worker cache-first.
+
+### Fase 6 — Inventori
+- Bahan baku, resep per menu & opsi modifier, potong stok otomatis (teragregasi per order), pembelian (harga rata-rata), waste, opname, transfer antar outlet, HPP & margin.
+
+### Fase 7 — Lanjutan
+- Harga per channel & komisi (penjualan neto), promo otomatis terjadwal, poin pelanggan, backup JSON, statistik superadmin.
+
+### Panduan & training (`/tutorial.html`)
+- 15 modul per peran (Pemilik, Manager, Kasir, Waiter, Dapur): 54 pelajaran langkah demi langkah dengan petunjuk lokasi menu, tips & peringatan.
+- 11 simulator latihan yang aman (login PIN, buka shift, kalkulator pajak, pairing, membuat pesanan, pembayaran split, void dengan PIN manager, status meja, tutup shift, layar dapur, mode offline) — memakai rumus `money.js` yang sama dengan kasir.
+- Kuis per modul (32 soal, lulus ≥ 70%) dengan pembahasan, pencarian topik, FAQ, progres tersimpan di perangkat, dan sertifikat yang bisa dicetak/PDF.
+- Tautan dari halaman login, menu Back Office, dan menu kasir; tersedia offline.
+
+### Perbaikan selama pengujian
+- Numpad pembayaran kini mengganti nominal terisi otomatis; tunai ditolak jika non-tunai sudah melunasi (aturan bersama server).
+- Render POS memakai `setTimeout` (bukan rAF) agar tidak macet saat layar tidak aktif.
+- Cetak otomatis hanya untuk printer thermal (print browser tidak memblokir kasir).
+- Tiket dapur memakai waktu asli transaksi offline; KDS hanya menampilkan tiket 16 jam terakhir; tutup hari menuntaskan tiket.
+- Kegagalan approval/izin tidak membuat outbox macet atau membuang data.

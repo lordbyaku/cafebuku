@@ -1,0 +1,61 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // ReLa POS - Buku & Cafe: aplikasi terpisah dari ReLa POS (Worker, D1, R2, domain sendiri). Lihat README → Deploy.
+  "name": "relapos-buku",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Hanya lewat domain sendiri. Alamat *.workers.dev & URL pratinjau versi dimatikan.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Domain produksi (ganti sesuai subdomain Anda sebelum deploy pertama)
+  "routes": [{ "pattern": "buku.rela.my.id", "custom_domain": true }],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "CORE",
+      "database_name": "relapos-buku-core",
+      // Isi dari hasil: npx wrangler d1 create relapos-buku-core
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "TENANT", "class_name": "TenantDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TenantDO"] }],
+  // BACKUP: backup harian (privat, 03:30 WIB, simpan 35 hari). MEDIA: foto menu & sampul buku
+  "r2_buckets": [
+    { "binding": "BACKUP", "bucket_name": "relapos-buku-backup" },
+    { "binding": "MEDIA", "bucket_name": "relapos-buku-media" }
+  ],
+  // Email reset password lewat Cloudflare Email Service: onboard domain pengirim, isi MAIL_FROM, lalu buka komentar ini.
+  // "send_email": [{ "name": "EMAIL" }],
+  "vars": {
+    "APP_NAME": "ReLa POS - Buku & Cafe",
+    "APP_URL": "https://buku.rela.my.id",
+    // Satu pemilik: tanpa langganan/batas outlet; pendaftaran hanya untuk penyiapan pertama
+    "SINGLE_OWNER": "1",
+    // Alamat publik bucket foto (custom domain R2). Kosong = foto dilayani Worker dari R2 lewat /api/f/
+    "MEDIA_URL": "",
+    "SUPERADMIN_EMAILS": "",
+    "TRIAL_DAYS": "14",
+    "GRACE_DAYS": "3",
+    "OUTLETS_PER_PACK": "1",
+    "PBKDF2_ITERATIONS": "60000",
+    "MAIL_FROM": "",
+    // Mode AI (asisten panduan): API key & nilai ini bisa diatur di panel Superadmin → Mode AI
+    "GEMINI_MODEL": "gemini-3.5-flash-lite",
+    "AI_TENANT_DAILY": "60",
+    "AI_DAILY_LIMIT": "900"
+  },
+  "observability": { "enabled": true },
+  // 01:00 UTC = 08:00 WIB: bersihkan log lama & kirim ringkasan error ke superadmin
+  "triggers": { "crons": ["0 1 * * *"] }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "ReLa POS — Rekap Lancar",
+  "short_name": "ReLa POS",
+  "description": "Kontrol banyak outlet dalam satu dashboard. POS F&B yang tetap siap melayani saat offline, lalu sinkron kembali saat online.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f5f4",
+  "theme_color": "#f97316",
+  "lang": "id",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
