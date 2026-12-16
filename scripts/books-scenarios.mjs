@@ -531,6 +531,24 @@ await t('I6 konsinyasi dimatikan: judul titipan baru ditolak, hak supplier lama 
     assert.ok('consign' in meta.pending);
     await ok('PUT', `/admin/tenants/${tid}/features`, { features: { consign: true } }, A);
 });
+await t('A5 admin menambah & mengubah usaha (tenant); data antar-usaha terpisah; pemilik tidak bisa', async () => {
+    assert.equal((await call('POST', '/admin/tenants', { business_name: 'X', owner_name: 'Y', email: `y+${stamp}@contoh.id` }, U)).status, 403);
+    const c = await ok('POST', '/admin/tenants', { business_name: 'Usaha Kedua', owner_name: 'Budi', email: `budi+${stamp}@contoh.id`, outlet_name: 'Pusat', has_books: true, has_cafe: false }, A);
+    assert.ok(c.temp_password && c.tenant.id !== tid);
+    assert.equal((await call('POST', '/admin/tenants', { business_name: 'X', owner_name: 'Y', email: email }, A)).data.code, 'email_taken');
+    const U2 = { authorization: 'Bearer ' + (await ok('POST', '/auth/login', { email: `budi+${stamp}@contoh.id`, password: c.temp_password })).access_token };
+    const m2 = await ok('GET', '/t/meta', null, U2);
+    assert.equal(m2.outlets.length, 1); assert.equal(m2.outlets[0].has_cafe, 0);
+    assert.equal((await ok('GET', '/t/products?limit=5', null, U2)).items.length, 0, 'katalog usaha lain tidak terlihat');
+    assert.equal((await call('GET', `/t/orders/${randomUUID()}`, null, U2)).status, 404);
+    await ok('PATCH', `/admin/tenants/${c.tenant.id}`, { name: 'Usaha Dua', owner_email: `budi2+${stamp}@contoh.id`, active: false }, A);
+    assert.equal((await call('POST', '/auth/login', { email: `budi+${stamp}@contoh.id`, password: c.temp_password })).status, 401, 'email lama tidak berlaku');
+    const U3 = { authorization: 'Bearer ' + (await ok('POST', '/auth/login', { email: `budi2+${stamp}@contoh.id`, password: c.temp_password })).access_token };
+    const me = await ok('GET', '/auth/me', null, U3);
+    assert.equal(me.tenant.name, 'Usaha Dua'); assert.equal(me.tenant.license.state, 'suspended');
+    await ok('PATCH', `/admin/tenants/${c.tenant.id}`, { active: true }, A);
+    assert.equal((await ok('GET', '/t/meta', null, U)).outlets.length >= 2, true, 'usaha pertama tidak tersentuh');
+});
 
 // ---------------------------------------------------------------- hasil
 console.log('\n');

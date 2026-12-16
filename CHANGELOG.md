@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.1] — 2026-12-16
+
+### Diubah
+- **Halaman awal tanpa pendaftaran**: tab & formulir *Daftar* dihapus, begitu juga daftar promosi versi langganan di panel kiri (judul kini "Toko Buku & Kafe dalam satu kasir"). Login & pairing perangkat tetap.
+
+### Baru
+- **Superadmin → Usaha baru**: admin membuat usaha (tenant) + akun pemilik (password sementara tampil sekali) + outlet pertama dengan pilihan departemen Buku/Kafe.
+- **Superadmin → detail usaha → Ubah**: nama usaha, telepon, nama & email login pemilik (sesi lama pemilik diakhiri bila email diganti), aktif/nonaktif usaha. Semua perubahan tercatat di riwayat.
+
+### Tes
+- Skenario Buku 28/28 (baru A5: admin menambah & mengubah usaha, data antar-usaha terpisah, pemilik tidak bisa menambah usaha).
+
 ## [1.1.0] — 2026-12-16
 
 ### Baru

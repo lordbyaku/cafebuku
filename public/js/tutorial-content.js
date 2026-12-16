@@ -68,7 +68,7 @@
                     <p>Selain staff di tablet, ada dua jenis akun yang login dengan <b>email</b> ke Back Office:</p>
                     <ul><li><b>Pemilik</b> — akses penuh semua outlet, satu-satunya yang bisa mengubah menu master & pengaturan outlet.</li>
                     <li><b>Manager (akun email)</b> — dibuat pemilik, hanya melihat & mengatur outlet yang ditugaskan.</li>
-                    <li><b>Admin</b> — akun email yang ditetapkan sebagai admin. Hanya admin yang <b>membuat outlet baru</b>, <b>mengaktifkan/menonaktifkan outlet</b>, dan <b>menyalakan/mematikan fitur</b> (mis. Konsinyasi, Bahan Baku Kafe, Layar Dapur) lewat menu <b>Superadmin</b> → buka usaha → bagian Outlet & Fitur. Akun admin boleh sekaligus akun pemilik.</li></ul>`
+                    <li><b>Admin</b> — akun email yang ditetapkan sebagai admin. Hanya admin yang <b>menambah usaha baru</b> (Superadmin → Usaha baru; tidak ada pendaftaran di halaman awal), <b>mengubah data usaha</b> (nama, pemilik, email login, aktif/nonaktif), <b>membuat outlet baru</b>, <b>mengaktifkan/menonaktifkan outlet</b>, dan <b>menyalakan/mematikan fitur</b> (mis. Konsinyasi, Bahan Baku Kafe, Layar Dapur) lewat menu <b>Superadmin</b> → buka usaha → bagian Outlet & Fitur. Akun admin boleh sekaligus akun pemilik.</li></ul>`
                 },
                 {
                     title: 'Perangkat yang dibutuhkan', html: `
@@ -1033,6 +1033,7 @@
         ['Tablet menampilkan "Perangkat tidak terdaftar"', 'Perangkat dicabut aksesnya. Minta kode pairing baru dari Back Office → Perangkat.'],
         ['Order tidak muncul di tablet lain', 'Pastikan kedua tablet online. Order realtime hanya terlihat di outlet yang sama.'],
         ['"Tidak tersinkron" muncul setelah online', 'Operasi ditolak server (mis. order sudah dibayar di tablet lain). Baca pesannya; data di layar otomatis disesuaikan dengan server.'],
+        ['Tidak ada tombol Daftar di halaman awal', 'Disengaja: usaha baru dibuat admin di Superadmin → Usaha baru. Pemilik menerima email login & password sementara dari admin, lalu menggantinya di Pengaturan → Akun Saya.'],
         ['Tidak bisa membuat outlet baru', 'Outlet baru hanya dibuat oleh admin (menu Superadmin → usaha → Outlet). Pemilik melengkapi alamat, pajak & struknya setelah outlet dibuat.'],
         ['Menu Konsinyasi / Bahan Baku Kafe tidak ada', 'Fiturnya dimatikan admin. Minta admin menyalakannya di Superadmin → usaha → Fitur.'],
         ['Jenis supplier tidak bisa diubah', 'Masih ada judul, PO terbuka, atau penjualan titipan belum di-settle yang memakai jenis lama. Pilih "Beli putus & konsinyasi" (Keduanya), atau selesaikan/pindahkan dulu.'],

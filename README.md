@@ -22,7 +22,7 @@ Dokumen: [CHANGELOG.md](CHANGELOG.md) · PRD awal: `PRD OmniShelf POS — …md`
 | **Laporan buku** | Terlaris per judul/penerbit/pengarang/kategori/supplier, nilai persediaan, stok lambat, saran pemesanan ulang, konflik stok offline. |
 | **Multi-cabang aman** | Kasir & perangkat hanya untuk outlet-nya; manajer dibatasi outlet yang ditugaskan (dokumen, stok, laporan, order); settlement konsinyasi hanya untuk akses semua outlet. |
 
-Mode **satu pemilik** (`SINGLE_OWNER=1`): tanpa langganan/batas outlet; pendaftaran hanya sekali untuk penyiapan pertama (pendaftaran berikutnya ditolak).
+Mode **satu pemilik** (`SINGLE_OWNER=1`): tanpa langganan/batas outlet. **Tidak ada pendaftaran publik** di halaman awal — usaha (tenant) baru dibuat admin di Superadmin → *Usaha baru*. API `/auth/register` hanya menerima pendaftaran pertama pada database kosong (dipakai skrip uji/demo), sesudahnya ditolak.
 
 ## Aplikasi
 | Halaman | Untuk |
@@ -41,7 +41,7 @@ npm install
 npm run setup
 npm run dev
 ```
-Buka http://localhost:8787 lalu daftar sekali (penyiapan pertama). Buat `.dev.vars` berisi `JWT_SECRET=<acak ≥32 karakter>`.
+Buat `.dev.vars` berisi `JWT_SECRET=<acak ≥32 karakter>` dan `SUPERADMIN_EMAILS=<email admin>`, buat akun admin dengan `node scripts/superadmin.mjs <email> --local`, buka http://localhost:8787, login sebagai admin, lalu Superadmin → *Usaha baru*. (Atau jalankan `scripts/demo-buku.mjs` untuk data demo lengkap.)
 
 Test:
 ```bash
@@ -77,6 +77,8 @@ Data demo (Toko Utama buku+kafe, Cabang 1 buku saja, 10.000+ judul, transaksi ha
 - Keduanya bisa dinyalakan/dimatikan admin (fitur `preorder` & `giftcard`). Semua aksi butuh koneksi internet.
 
 ### Peran admin
+- Admin **menambah usaha (tenant) baru** (Superadmin → *Usaha baru*: nama usaha, pemilik, email login, outlet pertama & departemennya). Akun pemilik dibuat dengan **password sementara** yang tampil sekali — pemilik menggantinya di Back Office → Pengaturan → Akun Saya. Data setiap usaha terpisah penuh (penyimpanan sendiri).
+- Admin **mengubah data usaha** (detail usaha → *Ubah*): nama usaha, telepon, nama & email login pemilik (email baru → pemilik login ulang), serta **aktif/nonaktif** usaha (nonaktif = tidak bisa membuat transaksi baru; data tetap).
 - Hanya admin yang **membuat outlet baru** dan **mengaktifkan/menonaktifkan outlet** (Superadmin → usaha → Outlet). Pemilik tetap mengatur alamat, pajak, struk, meja, dsb. di Back Office → Outlet.
 - Admin **menyalakan/mematikan fitur** per usaha (Superadmin → usaha → Fitur): Pre-order (DP), Voucher & gift card, Konsinyasi, Bahan Baku Kafe & resep, Layar Dapur, Paket Promo, Pesan mandiri, dsb. Fitur yang mati tertutup di menu dan ditolak server.
 - **Mematikan fitur tidak mengunci uang yang sudah ada.** Pre-order, voucher, dan konsinyasi yang dimatikan hanya menutup *penerbitan baru* (pre-order/tambah DP, jual voucher/voucher promo, judul & penerimaan titipan). Selama masih ada saldo (DP aktif, voucher bersaldo, penjualan titipan belum di-settle — `pending` di `/t/meta` & bootstrap), menu dan metode bayarnya tetap muncul dengan pemberitahuan "hanya untuk menyelesaikan saldo": DP tetap bisa diambil/dibatalkan, voucher tetap bisa dipakai/dibatalkan, hak supplier tetap bisa di-settle. Data bahan baku tetap bisa dilihat saat fiturnya mati, tetapi tidak bisa diubah.

@@ -16,6 +16,7 @@ const Admin = {
         $$('.a-tab').forEach(b => b.onclick = () => this.tab(b.dataset.tab));
         $('#a-q').oninput = () => this.renderRows();
         $('#a-state').onchange = () => this.renderRows();
+        $('#a-new').onclick = () => this.create();
         try { await this.load(); } catch (e) {
             document.querySelector('#tab-tenants').innerHTML = `<div class="card p-8 text-center text-red-600">${esc(e.status === 403 ? 'Akun ini bukan superadmin. Tambahkan email ke variabel SUPERADMIN_EMAILS.' : e.message)}</div>`;
         }
@@ -76,6 +77,60 @@ const Admin = {
             <td class="text-right">${t.trx_30d.toLocaleString('id-ID')}</td><td class="text-right">${rp(t.sales_30d)}</td><td><i class="fas fa-chevron-right text-stone-300"></i></td></tr>`).join('') || '<tr><td colspan="11" class="text-center text-stone-400 py-8">Tidak ada tenant</td></tr>';
         $$('#a-rows [data-t]').forEach(tr => tr.onclick = () => this.open(Number(tr.dataset.t)));
     },
+    showTemp(title, email, temp) {
+        return SwalBase.fire({ icon: 'success', title, html: `<p class="text-sm text-stone-600 mb-2">Berikan ke pemilik. Password sementara hanya ditampilkan sekali — minta pemilik menggantinya setelah login (Pengaturan → Akun Saya → Ganti password).</p>
+            <div class="text-left text-sm p-3 rounded-xl bg-stone-50"><div>Email: <b>${esc(email)}</b></div><div>Password sementara: <span class="font-mono font-bold text-lg">${esc(temp)}</span></div></div>` });
+    },
+    /** Form usaha baru / ubah usaha */
+    tenantForm(t = null, owner = null) {
+        return SwalBase.fire({
+            title: t ? 'Ubah data usaha' : 'Usaha baru',
+            html: `<div class="text-left space-y-3">
+                <div><label class="label">Nama usaha</label><input id="tf-name" class="input" maxlength="80" value="${esc(t ? t.name : '')}" placeholder="mis. Toko Buku & Kafe Aksara"></div>
+                <div class="grid grid-cols-2 gap-3"><div><label class="label">Nama pemilik</label><input id="tf-owner" class="input" maxlength="80" value="${esc(owner ? owner.name : '')}"></div>
+                <div><label class="label">Telepon usaha</label><input id="tf-phone" class="input" maxlength="30" value="${esc(t ? t.phone || '' : '')}"></div></div>
+                <div><label class="label">Email login pemilik</label><input id="tf-email" type="email" class="input" maxlength="120" value="${esc(owner ? owner.email : '')}">${t ? '<p class="text-xs text-stone-500 mt-1">Bila diganti, pemilik harus login ulang dengan email baru.</p>' : ''}</div>
+                ${t ? `<label class="flex items-center gap-2 text-sm"><input id="tf-active" type="checkbox" class="w-4 h-4 accent-orange-500" ${t.status !== 'suspended' ? 'checked' : ''}>Usaha aktif <span class="text-xs text-stone-500">(nonaktif = kasir & back office tidak bisa membuat transaksi baru; data tetap tersimpan)</span></label>` : `
+                <div><label class="label">Nama outlet pertama</label><input id="tf-outlet" class="input" maxlength="80" value="Toko Utama"></div>
+                <div class="text-sm space-y-1"><label class="flex items-center gap-2"><input id="tf-books" type="checkbox" checked class="w-4 h-4 accent-orange-500">Toko buku & ritel</label><label class="flex items-center gap-2"><input id="tf-cafe" type="checkbox" checked class="w-4 h-4 accent-orange-500">Kafe (menu, dapur/bar, meja)</label></div>`}
+            </div>`,
+            showCancelButton: true, confirmButtonText: t ? 'Simpan' : 'Buat usaha', focusConfirm: false,
+            preConfirm: () => {
+                const v = { name: $('#tf-name').value.trim(), owner_name: $('#tf-owner').value.trim(), phone: $('#tf-phone').value.trim(), email: $('#tf-email').value.trim() };
+                if (!v.name || !v.owner_name || !v.email) { SwalBase.showValidationMessage('Nama usaha, nama pemilik & email wajib diisi'); return false; }
+                if (t) v.active = $('#tf-active').checked;
+                else {
+                    Object.assign(v, { outlet_name: $('#tf-outlet').value.trim() || 'Toko Utama', has_books: $('#tf-books').checked, has_cafe: $('#tf-cafe').checked });
+                    if (!v.has_books && !v.has_cafe) { SwalBase.showValidationMessage('Pilih minimal satu departemen'); return false; }
+                }
+                return v;
+            }
+        });
+    },
+    async create() {
+        const r = await this.tenantForm();
+        if (!r.isConfirmed) return;
+        const v = r.value;
+        try {
+            const res = await API.post('/admin/tenants', { business_name: v.name, owner_name: v.owner_name, email: v.email, phone: v.phone, outlet_name: v.outlet_name, has_books: v.has_books, has_cafe: v.has_cafe });
+            await this.load();
+            await this.showTemp(`${res.tenant.name} dibuat`, res.owner_email, res.temp_password);
+            this.open(res.tenant.id);
+        } catch (e) { errorDialog(e); }
+    },
+    async edit(id, t, owner) {
+        const r = await this.tenantForm(t, owner);
+        if (!r.isConfirmed) return;
+        const v = r.value;
+        if (owner && v.email.toLowerCase() !== owner.email && Auth.user.user.email === owner.email
+            && !(await confirmDialog('Ganti email akun Anda sendiri?', 'Email ini dipakai untuk login admin. Setelah diganti Anda harus login dengan email baru — dan email baru juga harus didaftarkan di SUPERADMIN_EMAILS agar tetap menjadi admin.', 'Ganti', true))) return;
+        if (!v.active && t.status !== 'suspended' && !(await confirmDialog(`Nonaktifkan ${t.name}?`, 'Kasir & back office tidak bisa membuat transaksi baru sampai diaktifkan kembali. Data tetap tersimpan.', 'Nonaktifkan', true))) return;
+        try {
+            await API.patch('/admin/tenants/' + id, { name: v.name, phone: v.phone, owner_name: v.owner_name, owner_email: v.email, active: v.active });
+            toast('Data usaha tersimpan', 'success');
+            await this.load(); this.open(id);
+        } catch (e) { errorDialog(e); }
+    },
     /** Daftar outlet usaha + saklar aktif (khusus admin) */
     async outlets(id) {
         const el = $('#a-outlets');
@@ -97,7 +152,13 @@ const Admin = {
         const t = d.tenant;
         $('#a-d-title').textContent = `#${t.id} ${t.name}`;
         const owner = t.license.max_outlets >= 999; // edisi satu pemilik: tanpa langganan & paket
-        $('#a-d-body').innerHTML = `${owner ? `<p class="text-sm p-3 rounded-xl bg-emerald-50 text-emerald-800"><i class="fas fa-circle-check mr-1"></i>Edisi pemilik — tanpa langganan & batas outlet. Atur outlet dan fitur di bawah.</p>` : `
+        const ownerUser = d.users.find(u => u.id === t.owner_user_id) || d.users.find(u => u.role === 'owner') || null;
+        $('#a-d-body').innerHTML = `<div class="flex items-start gap-3 mb-4 p-3 rounded-xl border border-stone-200">
+                <div class="flex-1 text-sm"><div class="font-bold">${esc(t.name)} ${t.status === 'suspended' ? '<span class="badge bg-stone-200 text-stone-600">Nonaktif</span>' : '<span class="badge bg-emerald-50 text-emerald-700">Aktif</span>'}</div>
+                <div class="text-xs text-stone-500">${esc(t.phone || '-')} · dibuat ${fmtDate(t.created_at)}</div>
+                <div class="text-xs text-stone-500">Pemilik: ${ownerUser ? `${esc(ownerUser.name)} · ${esc(ownerUser.email)}` : '-'}</div></div>
+                <button id="a-edit" class="btn-light !py-1.5 text-xs"><i class="fas fa-pen"></i>Ubah</button></div>
+            ${owner ? `<p class="text-sm p-3 rounded-xl bg-emerald-50 text-emerald-800"><i class="fas fa-circle-check mr-1"></i>Edisi pemilik — tanpa langganan & batas outlet. Atur outlet dan fitur di bawah.</p>` : `
             <div class="grid grid-cols-2 gap-y-1.5"><span class="text-stone-500">Status</span><span><span class="badge ${STATE_TONE[t.license.state]}">${STATE_LABEL[t.license.state]}</span></span>
                 <span class="text-stone-500">Trial sampai</span><b>${fmtDate(t.trial_ends_at)}</b><span class="text-stone-500">Aktif sampai</span><b>${t.paid_until ? fmtDate(t.paid_until) : '-'}</b>
                 <span class="text-stone-500">Paket</span><span>${this.planBadge(t)} <b>× ${t.outlet_packs || 0} outlet</b> (maks. ${t.license.max_outlets} outlet aktif)</span>
@@ -171,6 +232,7 @@ const Admin = {
             } catch (e) { cb.checked = !cb.checked; errorDialog(e); }
         });
         this.outlets(id);
+        $('#a-edit').onclick = () => this.edit(id, t, ownerUser);
         $('#a-outlet-add').onclick = async () => {
             const r = await SwalBase.fire({
                 title: 'Outlet baru',

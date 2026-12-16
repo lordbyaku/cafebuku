@@ -1,5 +1,5 @@
-// Halaman depan: login, daftar, reset password, pairing perangkat
-const views = ['login', 'register', 'forgot', 'reset', 'pair'];
+// Halaman depan: login, reset password, pairing perangkat. Usaha baru dibuat admin (Superadmin → Usaha baru), tanpa pendaftaran publik.
+const views = ['login', 'forgot', 'reset', 'pair'];
 let resetToken = null;
 
 function show(view) {
@@ -30,16 +30,6 @@ $('#view-login').addEventListener('submit', e => {
         const res = await API.publicPost('/auth/login', d);
         Auth.saveUser(res);
         redirectAfterLogin(res);
-    });
-});
-
-$('#view-register').addEventListener('submit', e => {
-    e.preventDefault();
-    submitWith(e.target, async d => {
-        const res = await API.publicPost('/auth/register', { ...d, accept_terms: !!d.accept_terms });
-        Auth.saveUser(res);
-        await SwalBase.fire({ icon: 'success', title: 'Selamat datang!', html: `Trial Anda aktif sampai <b>${fmtDate(res.tenant.license.until)}</b>.<br>Mulai dengan menambah menu, staff, lalu pasangkan tablet kasir.` });
-        location.href = '/backoffice.html';
     });
 });
 
@@ -82,5 +72,5 @@ $$('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.
     if (d && d.device) { location.href = d.device.type === 'kds' ? '/kds.html' : '/pos.html'; return; }
     const u = Auth.user;
     if (u && u.refresh_token) { location.href = u.user && u.user.superadmin && !u.tenant ? '/admin.html' : '/backoffice.html'; return; }
-    show(location.hash === '#daftar' ? 'register' : location.hash === '#perangkat' ? 'pair' : 'login');
+    show(location.hash === '#perangkat' ? 'pair' : 'login');
 })();

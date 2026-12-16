@@ -6,6 +6,7 @@ import { addDays } from './lib/time.js';
 import { tenantStub, callDO, doKeyOf } from './do-client.js';
 import '../public/js/shared/features.js';
 import { systemStatus, dailyMaintenance } from './monitor.js';
+import { pick, isEmail } from './lib/validate.js';
 import { MAX_KEYS, getSettings, saveSettings, encryptKey, hintOf, testKey, decryptText, KEY_PURPOSE } from './ai-keys.js';
 
 const DAY = 86400000;
@@ -48,6 +49,88 @@ export const adminRouter = new Router()
             summary: { tenants: list.length, trial: count('trial'), active: count('active'), grace: count('grace'), expired: count('expired'), suspended: count('suspended'), trx_30d: list.reduce((a, t) => a + t.trx_30d, 0), sales_30d: list.reduce((a, t) => a + t.sales_30d, 0) },
             tenants: list
         });
+    })
+    // ---- Tambah usaha (tenant) baru: akun pemilik dibuat dengan password sementara (diganti pemilik setelah login)
+    .on('POST', '/tenants', async (req, env, a) => {
+        const d = pick(await readJson(req, 10000), {
+            business_name: { type: 'str', required: true, max: 80, label: 'Nama usaha' },
+            owner_name: { type: 'str', required: true, max: 80, label: 'Nama pemilik' },
+            email: { type: 'str', required: true, max: 120, label: 'Email pemilik' },
+            phone: { type: 'str', max: 30, default: '' },
+            outlet_name: { type: 'str', max: 80, default: 'Toko Utama' },
+            has_books: { type: 'bool', default: true },
+            has_cafe: { type: 'bool', default: true }
+        });
+        const email = d.email.trim().toLowerCase();
+        if (!isEmail(email)) throw bad('Format email tidak valid');
+        if (!d.has_books && !d.has_cafe) throw bad('Pilih minimal satu departemen untuk outlet pertama');
+        if (await env.CORE.prepare('SELECT id FROM users WHERE email = ?').bind(email).first()) throw bad('Email sudah dipakai akun lain', 'email_taken');
+        const now = Date.now();
+        const t = await env.CORE.prepare("INSERT INTO tenants (name, phone, status, trial_ends_at, outlet_packs, created_at, do_key) VALUES (?, ?, 'active', ?, 0, ?, ?) RETURNING *")
+            .bind(d.business_name, d.phone, now, now, 'tenant:' + randomToken(18)).first();
+        const temp = randomToken(8);
+        const user = await env.CORE.prepare("INSERT INTO users (email, password_hash, name, tenant_id, role, created_at) VALUES (?, ?, ?, ?, 'owner', ?) RETURNING id")
+            .bind(email, await hashSecret(temp, Number(env.PBKDF2_ITERATIONS || 60000)), d.owner_name, t.id, now).first();
+        await env.CORE.prepare('UPDATE tenants SET owner_user_id = ? WHERE id = ?').bind(user.id, t.id).run();
+        await env.CORE.prepare('INSERT INTO subscription_logs (tenant_id, action, detail, by_user, created_at) VALUES (?, ?, ?, ?, ?)')
+            .bind(t.id, 'create', `Usaha dibuat admin; pemilik ${d.owner_name} <${email}>`, a.user_id, now).run();
+        await callDO(tenantStub(env, t.do_key), 'POST', '/internal/init', { tenant_id: t.id, business_name: d.business_name, outlet_name: d.outlet_name, phone: d.phone }, { kind: 'system', tid: t.id, dk: t.do_key });
+        // Departemen outlet pertama sesuai pilihan admin (bawaan penyiapan: buku + kafe)
+        if (!d.has_books || !d.has_cafe) {
+            const { stub, ctx } = await adminCtx(env, a, t.id);
+            const o = (await callDO(stub, 'GET', '/outlets', null, ctx)).items[0];
+            if (o) await callDO(stub, 'PATCH', '/outlets/' + o.id, { has_books: !!d.has_books, has_cafe: !!d.has_cafe }, ctx);
+        }
+        return json({ ok: true, tenant: { id: t.id, name: t.name }, owner_email: email, temp_password: temp }, 201);
+    })
+    // ---- Ubah data usaha: nama, telepon, pemilik (nama/email), aktif/nonaktif
+    .on('PATCH', '/tenants/:id', async (req, env, a, p) => {
+        const t = await env.CORE.prepare('SELECT * FROM tenants WHERE id = ?').bind(Number(p.id)).first();
+        if (!t) throw notFound();
+        const d = pick(await readJson(req, 10000), {
+            name: { type: 'str', max: 80, label: 'Nama usaha' },
+            phone: { type: 'str', max: 30 },
+            owner_name: { type: 'str', max: 80, label: 'Nama pemilik' },
+            owner_email: { type: 'str', max: 120, label: 'Email pemilik' },
+            active: { type: 'bool' }
+        }, { partial: true });
+        const notes = [], now = Date.now();
+        if (d.name !== undefined) {
+            if (!d.name.trim()) throw bad('Nama usaha wajib diisi');
+            if (d.name !== t.name) notes.push(`Nama usaha: ${t.name} → ${d.name}`);
+        }
+        const owner = t.owner_user_id ? await env.CORE.prepare('SELECT * FROM users WHERE id = ?').bind(t.owner_user_id).first()
+            : await env.CORE.prepare("SELECT * FROM users WHERE tenant_id = ? AND role = 'owner' ORDER BY id LIMIT 1").bind(t.id).first();
+        let email = null;
+        if (d.owner_email !== undefined && owner) {
+            email = d.owner_email.trim().toLowerCase();
+            if (!isEmail(email)) throw bad('Format email tidak valid');
+            if (email === owner.email) email = null;
+            else if (await env.CORE.prepare('SELECT id FROM users WHERE email = ? AND id != ?').bind(email, owner.id).first()) throw bad('Email sudah dipakai akun lain', 'email_taken');
+        }
+        if (d.owner_name !== undefined && !d.owner_name.trim()) throw bad('Nama pemilik wajib diisi');
+        const stmts = [];
+        if (d.name !== undefined || d.phone !== undefined) stmts.push(env.CORE.prepare('UPDATE tenants SET name = ?, phone = ? WHERE id = ?').bind(d.name ?? t.name, d.phone ?? t.phone, t.id));
+        if (d.phone !== undefined && d.phone !== (t.phone || '')) notes.push('Telepon diubah');
+        if (owner && (d.owner_name !== undefined || email)) {
+            stmts.push(env.CORE.prepare('UPDATE users SET name = ?, email = ? WHERE id = ?').bind(d.owner_name ?? owner.name, email || owner.email, owner.id));
+            if (d.owner_name !== undefined && d.owner_name !== owner.name) notes.push(`Nama pemilik: ${owner.name} → ${d.owner_name}`);
+            if (email) {
+                notes.push(`Email pemilik: ${owner.email} → ${email}`);
+                stmts.push(env.CORE.prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, owner.id)); // login ulang dengan email baru
+            }
+        }
+        if (d.active !== undefined) d.active = !!d.active; // pick() → 1/0
+        if (d.active !== undefined && d.active !== (t.status !== 'suspended')) {
+            stmts.push(env.CORE.prepare('UPDATE tenants SET status = ? WHERE id = ?').bind(d.active ? 'active' : 'suspended', t.id));
+            notes.push(d.active ? 'Usaha diaktifkan kembali' : 'Usaha dinonaktifkan');
+        }
+        if (!stmts.length) return json({ ok: true, changed: false });
+        stmts.push(env.CORE.prepare('INSERT INTO subscription_logs (tenant_id, action, detail, by_user, created_at) VALUES (?, ?, ?, ?, ?)').bind(t.id, 'edit', notes.join('; ') || 'Data usaha diubah', a.user_id, now));
+        await env.CORE.batch(stmts);
+        if (d.name !== undefined && d.name !== t.name) await callDO(tenantStub(env, t.do_key), 'POST', '/internal/tenant-name', { name: d.name }, { kind: 'system', tid: t.id, dk: t.do_key });
+        if (d.active !== undefined && d.active !== (t.status !== 'suspended')) await syncFeatures(env, await env.CORE.prepare('SELECT * FROM tenants WHERE id = ?').bind(t.id).first());
+        return json({ ok: true, changed: true });
     })
     .on('GET', '/tenants/:id', async (req, env, a, p) => {
         const t = await env.CORE.prepare('SELECT * FROM tenants WHERE id = ?').bind(p.id).first();
