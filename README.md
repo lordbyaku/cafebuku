@@ -2,6 +2,8 @@
 
 > POS **toko buku + kafe multi-cabang** untuk satu pemilik. **Satu bill** boleh berisi buku dan menu kafe, sedangkan **laporan dan keuangan terpisah** per departemen (Buku & Ritel vs Kafe).
 
+Produksi: **https://buku.kebabdotcom.id** (akun Cloudflare poskebabdotcom).
+
 Fork dari ReLa POS v2.9.2 (kasir offline, meja, KDS, printer, shift, promo) ditambah modul Toko Buku. Aplikasi ini terpisah dari ReLa POS: Worker, D1, R2, dan domainnya sendiri. Berjalan sepenuhnya di **Cloudflare** (Workers + Durable Objects + D1 + R2).
 
 Dokumen: [CHANGELOG.md](CHANGELOG.md) · PRD awal: `PRD OmniShelf POS — …md` (referensi; implementasi mengikuti arsitektur ReLa).
@@ -60,7 +62,7 @@ Data demo (Toko Utama buku+kafe, Cabang 1 buku saja, 10.000+ judul, transaksi ha
 2. `npx wrangler d1 create relapos-buku-core` → salin `database_id` ke `wrangler.jsonc`.
 3. `npx wrangler r2 bucket create relapos-buku-backup` dan `npx wrangler r2 bucket create relapos-buku-media`.
 4. `npx wrangler secret put JWT_SECRET` (string acak ≥ 32 karakter).
-5. Ubah `routes` & `APP_URL` di `wrangler.jsonc` ke subdomain Anda (default `buku.rela.my.id`). Isi `SUPERADMIN_EMAILS` bila perlu panel teknis.
+5. Domain & akun sudah diatur di `wrangler.jsonc`: `account_id` dikunci ke akun Cloudflare poskebabdotcom, domain `buku.kebabdotcom.id` (custom domain — DNS & sertifikat dibuat otomatis saat deploy, subdomain **tidak** perlu dibuat manual; pastikan belum ada record DNS `buku` di zona kebabdotcom.id). Isi `SUPERADMIN_EMAILS` bila perlu panel teknis.
 6. `npm run deploy`, lalu buka domain itu dan lakukan penyiapan pertama (akun pemilik).
 
 Catatan: aplikasi ini memakai Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`, dan cache service worker `relapos-buku-*`, sehingga tidak bercampur dengan ReLa POS walau di akun Cloudflare yang sama. Setelah dipakai, **jangan mengganti** nama Worker (data Durable Object terikat ke Worker), nama IndexedDB `relapos`, maupun salt HKDF di `src/lib/crypto.js`.
@@ -74,7 +76,7 @@ Database inti (D1) punya Time Travel bawaan Cloudflare (pemulihan titik waktu 30
 
 ## Foto menu & sampul buku (R2)
 Foto menu disimpan di bucket R2 `relapos-media` (binding `MEDIA`), kunci `<id usaha>/<id foto>` (acak, immutable, cache 1 tahun).
-- **Dengan domain gambar** (disarankan): R2 → `relapos-media` → Settings → Custom Domains → mis. `img.rela.my.id` (atau `npx wrangler r2 bucket domain add relapos-media --domain img.rela.my.id --zone-id <Zone ID>`), lalu isi var `MEDIA_URL` = `https://img.rela.my.id` → deploy. Foto dilayani langsung dari cache Cloudflare: **tidak dihitung request Worker/Durable Object**.
+- **Dengan domain gambar** (disarankan): R2 → `relapos-buku-media` → Settings → Custom Domains → mis. `img-buku.kebabdotcom.id` (atau `npx wrangler r2 bucket domain add relapos-buku-media --domain img-buku.kebabdotcom.id --zone-id <Zone ID>`), lalu isi var `MEDIA_URL` = `https://img-buku.kebabdotcom.id` → deploy. Foto dilayani langsung dari cache Cloudflare: **tidak dihitung request Worker/Durable Object**.
 - **Tanpa domain gambar** (`MEDIA_URL` kosong): foto lewat `/api/f/<id usaha>/<id foto>`, Worker membaca langsung dari R2 (tanpa Durable Object).
 - Foto lama yang masih di SQLite tenant: tetap tampil, disalin ke R2 saat pertama dibuka, dipindahkan otomatis tiap malam (alarm), atau sekaligus dari Superadmin → Sistem → "Pindahkan foto lama sekarang".
 - Instalasi baru: `npx wrangler r2 bucket create relapos-media`. Tablet menyimpan foto di cache perangkat (aman offline) dari kedua alamat.
@@ -82,7 +84,7 @@ Foto menu disimpan di bucket R2 `relapos-media` (binding `MEDIA`), kunci `<id us
 
 ## Email (reset password & ringkasan error)
 Tanpa email, "Lupa password" menampilkan pesan untuk menghubungi admin (superadmin bisa reset dari panel).
-Pilihan A — Cloudflare Email Service: Dashboard → Email Service → onboard domain pengirim (mis. `rela.my.id`), isi var `MAIL_FROM` (mis. `noreply@rela.my.id`), buka komentar `send_email` di `wrangler.jsonc`.
+Pilihan A — Cloudflare Email Service: Dashboard → Email Service → onboard domain pengirim (mis. `kebabdotcom.id`), isi var `MAIL_FROM` (mis. `noreply@kebabdotcom.id`), buka komentar `send_email` di `wrangler.jsonc`.
 Pilihan B — Resend: `npx wrangler secret put RESEND_API_KEY` + isi `MAIL_FROM`.
 
 ## Keamanan anti-curang

@@ -2,14 +2,16 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // ReLa POS - Buku & Cafe: aplikasi terpisah dari ReLa POS (Worker, D1, R2, domain sendiri). Lihat README → Deploy.
   "name": "relapos-buku",
+  // Dikunci ke akun Cloudflare poskebabdotcom: deploy tidak bisa masuk ke akun lain walau wrangler login ke akun berbeda
+  "account_id": "df5d56f703ba536346999e5f1a4490f6",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
   "compatibility_flags": ["nodejs_compat"],
   // Hanya lewat domain sendiri. Alamat *.workers.dev & URL pratinjau versi dimatikan.
   "workers_dev": false,
   "preview_urls": false,
-  // Domain produksi (ganti sesuai subdomain Anda sebelum deploy pertama)
-  "routes": [{ "pattern": "buku.rela.my.id", "custom_domain": true }],
+  // Domain produksi (zona kebabdotcom.id di akun yang sama). Custom domain: DNS & sertifikat dibuat otomatis saat deploy
+  "routes": [{ "pattern": "buku.kebabdotcom.id", "custom_domain": true }],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -39,7 +41,7 @@
   // "send_email": [{ "name": "EMAIL" }],
   "vars": {
     "APP_NAME": "ReLa POS - Buku & Cafe",
-    "APP_URL": "https://buku.rela.my.id",
+    "APP_URL": "https://buku.kebabdotcom.id",
     // Satu pemilik: tanpa langganan/batas outlet; pendaftaran hanya untuk penyiapan pertama
     "SINGLE_OWNER": "1",
     // Alamat publik bucket foto (custom domain R2). Kosong = foto dilayani Worker dari R2 lewat /api/f/

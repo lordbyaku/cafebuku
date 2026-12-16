@@ -2,7 +2,7 @@
 
 ## [1.0.0] — 2026-12-16 · ReLa POS - Buku & Cafe
 
-Fork dari ReLa POS v2.9.2 sebagai aplikasi terpisah (Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`) untuk satu pemilik dengan banyak cabang. Riwayat di bawah versi ini adalah riwayat ReLa POS.
+Fork dari ReLa POS v2.9.2 sebagai aplikasi terpisah (Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`) di akun Cloudflare poskebabdotcom (`account_id` dikunci), domain **buku.kebabdotcom.id** untuk satu pemilik dengan banyak cabang. Riwayat di bawah versi ini adalah riwayat ReLa POS.
 
 ### Baru — Toko Buku & bill gabungan
 - **Departemen per outlet** (`has_books`, `has_cafe`): outlet gabungan buku + kafe dalam satu bill, cabang khusus buku tanpa menu kafe/meja/dapur. Pajak ritel terpisah (`retail_tax_rate/label`) hanya untuk barang bertanda kena pajak; service & pajak kafe tidak dikenakan ke buku. `Money.calc` menghasilkan `tax_cafe`/`tax_book`, `Money.split` memecah bill per departemen tanpa selisih pembulatan.
