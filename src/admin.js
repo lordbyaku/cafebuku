@@ -27,7 +27,7 @@ async function adminCtx(env, a, id) {
 }
 
 export const adminRouter = new Router()
-    .on('GET', '/overview', async (req, env) => {
+    .on('GET', '/overview', async (req, env, a) => {
         const since = addDays(new Date().toISOString().slice(0, 10), -30);
         const [tenants, users, devices, stats] = await Promise.all([
             env.CORE.prepare('SELECT * FROM tenants ORDER BY created_at DESC').all(),
@@ -43,6 +43,10 @@ export const adminRouter = new Router()
             ...t, license: licenseOf(t, env), owner: o[t.id] || null, features: tenantFeatures(t, env), features_manual: globalThis.Features.resolve(t.features),
             users: u[t.id]?.n || 0, devices: d[t.id]?.active || 0,
             trx_30d: s[t.id]?.trx || 0, sales_30d: s[t.id]?.sales || 0, outlets: s[t.id]?.outlets || 0, last_stat: s[t.id]?.last_date || null
+        }));
+        await Promise.all(list.map(async t => {
+            try { const { stub, ctx } = await adminCtx(env, a, t.id); t.outlets_active = (await callDO(stub, 'GET', '/outlets', null, ctx)).items.filter(o => o.is_active).length; }
+            catch { t.outlets_active = null; }
         }));
         const count = st => list.filter(t => t.license.state === st).length;
         return json({

@@ -7,6 +7,7 @@
 
 ### Baru
 - **Superadmin → Usaha baru**: admin membuat usaha (tenant) + akun pemilik (password sementara tampil sekali) + outlet pertama dengan pilihan departemen Buku/Kafe.
+- **Panel Superadmin dirapikan untuk edisi pemilik**: kartu ringkasan tinggal Usaha / Aktif / Nonaktif / Trx & Omzet 30 hari; kolom tabel tinggal Usaha, Pemilik, Status (Aktif/Nonaktif), Outlet aktif (jumlah sebenarnya), Perangkat, Trx & Omzet 30 hari; filter status Aktif/Nonaktif. Sisa versi langganan (Trial, Tenggang, Kedaluwarsa, Paket, Berlaku s/d, badge Pro) dihapus; "Riwayat langganan" → "Riwayat perubahan".
 - **Superadmin → detail usaha → Ubah**: nama usaha, telepon, nama & email login pemilik (sesi lama pemilik diakhiri bila email diganti), aktif/nonaktif usaha. Semua perubahan tercatat di riwayat.
 
 ### Tes

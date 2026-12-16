@@ -37,7 +37,8 @@ const Admin = {
         this.data = await API.get('/admin/overview');
         const s = this.data.summary;
         const card = (l, v, tone = '') => `<div class="card p-4"><div class="text-xs text-stone-500">${l}</div><div class="text-2xl font-extrabold ${tone}">${v}</div></div>`;
-        $('#a-summary').innerHTML = card('Tenant', s.tenants) + card('Trial', s.trial, 'text-sky-600') + card('Aktif', s.active, 'text-emerald-600') + card('Tenggang', s.grace, 'text-amber-600') + card('Kedaluwarsa', s.expired, 'text-red-600') + card('Trx 30 hari', s.trx_30d.toLocaleString('id-ID')) + card('Omzet 30 hari', rp(s.sales_30d));
+        const off = this.data.tenants.filter(t => t.status === 'suspended').length;
+        $('#a-summary').innerHTML = card('Usaha', s.tenants) + card('Aktif', s.tenants - off, 'text-emerald-600') + card('Nonaktif', off, off ? 'text-red-600' : 'text-stone-400') + card('Trx 30 hari', s.trx_30d.toLocaleString('id-ID')) + card('Omzet 30 hari', rp(s.sales_30d));
         this.renderRows();
     },
     async backups(id, t) {
@@ -68,13 +69,13 @@ const Admin = {
     },
     renderRows() {
         const q = $('#a-q').value.toLowerCase(), st = $('#a-state').value;
-        const rows = this.data.tenants.filter(t => (!st || t.license.state === st) && (!q || t.name.toLowerCase().includes(q) || (t.owner && t.owner.email.toLowerCase().includes(q))));
+        const rows = this.data.tenants.filter(t => (!st || (st === 'off') === (t.status === 'suspended')) && (!q || t.name.toLowerCase().includes(q) || (t.owner && t.owner.email.toLowerCase().includes(q))));
         $('#a-rows').innerHTML = rows.map(t => `<tr class="cursor-pointer hover:bg-stone-50" data-t="${t.id}">
-            <td class="text-stone-400">${t.id}</td><td><b>${esc(t.name)}</b><div class="text-xs text-stone-400">${esc(t.phone || '')} · daftar ${fmtDate(t.created_at)}</div>${this.offFeatures(t)}</td>
+            <td class="text-stone-400">${t.id}</td><td><b>${esc(t.name)}</b><div class="text-xs text-stone-400">${t.phone ? esc(t.phone) + ' · ' : ''}dibuat ${fmtDate(t.created_at)}</div>${this.offFeatures(t)}</td>
             <td>${t.owner ? `${esc(t.owner.name)}<div class="text-xs text-stone-400">${esc(t.owner.email)}</div>` : '-'}</td>
-            <td><span class="badge ${STATE_TONE[t.license.state]}">${STATE_LABEL[t.license.state]}</span> ${this.planBadge(t)}</td><td>${fmtDate(t.license.until)}</td>
-            <td class="text-right">${t.outlet_packs}</td><td class="text-right">${t.outlets}/${t.license.max_outlets}</td><td class="text-right">${t.devices}</td>
-            <td class="text-right">${t.trx_30d.toLocaleString('id-ID')}</td><td class="text-right">${rp(t.sales_30d)}</td><td><i class="fas fa-chevron-right text-stone-300"></i></td></tr>`).join('') || '<tr><td colspan="11" class="text-center text-stone-400 py-8">Tidak ada tenant</td></tr>';
+            <td>${t.status === 'suspended' ? '<span class="badge bg-stone-200 text-stone-600">Nonaktif</span>' : '<span class="badge bg-emerald-50 text-emerald-700">Aktif</span>'}</td>
+            <td class="text-right">${t.outlets_active ?? '-'}</td><td class="text-right">${t.devices}</td>
+            <td class="text-right">${t.trx_30d.toLocaleString('id-ID')}</td><td class="text-right">${rp(t.sales_30d)}</td><td><i class="fas fa-chevron-right text-stone-300"></i></td></tr>`).join('') || '<tr><td colspan="9" class="text-center text-stone-400 py-8">Tidak ada usaha</td></tr>';
         $$('#a-rows [data-t]').forEach(tr => tr.onclick = () => this.open(Number(tr.dataset.t)));
     },
     showTemp(title, email, temp) {
@@ -158,7 +159,7 @@ const Admin = {
                 <div class="text-xs text-stone-500">${esc(t.phone || '-')} · dibuat ${fmtDate(t.created_at)}</div>
                 <div class="text-xs text-stone-500">Pemilik: ${ownerUser ? `${esc(ownerUser.name)} · ${esc(ownerUser.email)}` : '-'}</div></div>
                 <button id="a-edit" class="btn-light !py-1.5 text-xs"><i class="fas fa-pen"></i>Ubah</button></div>
-            ${owner ? `<p class="text-sm p-3 rounded-xl bg-emerald-50 text-emerald-800"><i class="fas fa-circle-check mr-1"></i>Edisi pemilik — tanpa langganan & batas outlet. Atur outlet dan fitur di bawah.</p>` : `
+            ${owner ? '' : `
             <div class="grid grid-cols-2 gap-y-1.5"><span class="text-stone-500">Status</span><span><span class="badge ${STATE_TONE[t.license.state]}">${STATE_LABEL[t.license.state]}</span></span>
                 <span class="text-stone-500">Trial sampai</span><b>${fmtDate(t.trial_ends_at)}</b><span class="text-stone-500">Aktif sampai</span><b>${t.paid_until ? fmtDate(t.paid_until) : '-'}</b>
                 <span class="text-stone-500">Paket</span><span>${this.planBadge(t)} <b>× ${t.outlet_packs || 0} outlet</b> (maks. ${t.license.max_outlets} outlet aktif)</span>
@@ -188,7 +189,7 @@ const Admin = {
             <h4 class="font-bold mt-6 mb-2">Akun</h4>${d.users.map(u => `<div class="flex items-center justify-between py-2 border-b border-stone-100"><div><b>${esc(u.name)}</b> <span class="badge bg-stone-100">${ROLE_LABEL[u.role]}</span><div class="text-xs text-stone-500">${esc(u.email)} · login ${timeAgo(u.last_login_at)}</div></div><button data-rp="${u.id}" class="btn-light !py-1.5 text-xs"><i class="fas fa-key"></i>Reset</button></div>`).join('')}
             <h4 class="font-bold mt-6 mb-2">Perangkat (${d.devices.filter(x => !x.revoked_at).length} aktif)</h4>${d.devices.map(x => `<div class="text-xs py-1 ${x.revoked_at ? 'line-through text-stone-400' : ''}">${esc(x.name)} · ${x.type} · outlet #${x.outlet_id} · ${timeAgo(x.last_seen_at)}</div>`).join('') || '<p class="text-stone-400 text-xs">-</p>'}
             <div class="flex items-center mt-6 mb-2"><h4 class="font-bold flex-1">Statistik harian</h4><button id="a-stats" class="btn-light !py-1.5 text-xs"><i class="fas fa-arrows-rotate"></i>Perbarui statistik</button></div>${d.stats.map(s => `<div class="flex justify-between text-xs py-1 border-b border-stone-100"><span>${fmtDay(s.date)}</span><span>${s.trx} trx · ${rp(s.sales)}</span></div>`).join('') || '<p class="text-stone-400 text-xs">Belum ada (diisi otomatis setiap malam)</p>'}
-            <h4 class="font-bold mt-6 mb-2">Riwayat langganan</h4>${d.logs.map(l => `<div class="text-xs py-1"><span class="text-stone-400">${fmtDateTime(l.created_at)}</span> ${esc(l.detail || l.action)}</div>`).join('')}`;
+            <h4 class="font-bold mt-6 mb-2">Riwayat perubahan</h4>${d.logs.map(l => `<div class="text-xs py-1"><span class="text-stone-400">${fmtDateTime(l.created_at)}</span> ${esc(l.detail || l.action)}</div>`).join('')}`;
         $('#a-drawer').classList.remove('hidden');
         const act = async (action, extra = {}) => {
             try { await API.post(`/admin/tenants/${id}/subscription`, { action, ...extra }); toast('Tersimpan', 'success'); await this.load(); this.open(id); } catch (e) { errorDialog(e); }
