@@ -1,22 +1,36 @@
-# ReLa POS — Rekap Lancar
+# ReLa POS - Buku & Cafe
 
-> **Kontrol banyak outlet dalam satu dashboard.** POS F&B yang mudah dipelajari, tetap siap melayani saat offline, lalu sinkron kembali saat online.
+> POS **toko buku + kafe multi-cabang** untuk satu pemilik. **Satu bill** boleh berisi buku dan menu kafe, sedangkan **laporan dan keuangan terpisah** per departemen (Buku & Ritel vs Kafe).
 
-Produksi: **https://pos.rela.my.id**
+Fork dari ReLa POS v2.9.2 (kasir offline, meja, KDS, printer, shift, promo) ditambah modul Toko Buku. Aplikasi ini terpisah dari ReLa POS: Worker, D1, R2, dan domainnya sendiri. Berjalan sepenuhnya di **Cloudflare** (Workers + Durable Objects + D1 + R2).
 
-POS untuk resto/kafe dengan banyak outlet: kasir tablet (tetap jalan saat offline), meja & open bill, kitchen display, printer Bluetooth, dashboard pusat realtime, inventori & resep. Berjalan sepenuhnya di **Cloudflare** (Workers + Durable Objects + D1).
+Dokumen: [CHANGELOG.md](CHANGELOG.md) · PRD awal: `PRD OmniShelf POS — …md` (referensi; implementasi mengikuti arsitektur ReLa).
 
-Dokumen: [CHANGELOG.md](CHANGELOG.md) · [BRANDING/](BRANDING/PEDOMAN-MEREK.md) (pedoman merek, strategi, logo kit) · arsip perencanaan: [PLAN-CLOUDFLARE.md](PLAN-CLOUDFLARE.md), [PLAN.md](PLAN.md), [PERBANDINGAN-BACKEND.md](PERBANDINGAN-BACKEND.md)
+## Fitur utama
+| Area | Isi |
+|---|---|
+| **Outlet & departemen** | Tiap outlet memilih *Toko buku & ritel* dan/atau *Kafe*. Outlet gabungan menjual keduanya dalam satu bill; cabang khusus buku tidak menampilkan menu kafe/meja. |
+| **Katalog buku** | 10.000+ judul (diuji), data bibliografi, buku & ATK/merch, harga per outlet, harga coret, rak, stok minimum; isi otomatis dari ISBN (Open Library/Google Books); impor Excel bertahap; label barcode EAN-13 (A4/roll). |
+| **Kasir** | Scan barcode/ISBN (pemindai keyboard), katalog tersimpan di tablet (IndexedDB, sinkron delta) sehingga cari & jual tetap jalan offline; cek stok cabang lain; retur sebagian & tukar barang (kode kredit RET…); struk dengan harga coret & rincian Buku/Kafe. |
+| **Pajak per departemen** | Kafe: PBJT/PB1 + service. Buku: bebas pajak; pajak ritel (mis. PPN) hanya untuk barang bertanda kena pajak. |
+| **Stok & pembelian** | PO → penerimaan sebagian → HPP rata-rata tertimbang & hutang supplier (jatuh tempo); retur ke supplier (nota kredit); transfer antar cabang (Dikirim → Diterima, selisih tercatat); stok opname scan per rak/kategori; penyesuaian; kartu stok. |
+| **Konsinyasi** | 3 skema: bagi hasil % omzet, fee tetap toko per unit, harga titip nett. Hak supplier dicatat per penjualan (retur/refund mengurangi), settlement per supplier. |
+| **Promo harga** | Diskon % per penerbit/kategori/pengarang/supplier/semua, periode & outlet; diskon terbesar yang dipakai, harga lama dicoret. |
+| **Keuangan** | Laba-Rugi Buku vs Kafe (HPP, hak supplier, komisi channel, selisih stok, biaya per departemen + biaya bersama yang dialokasikan menurut porsi pendapatan); penjualan per departemen. |
+| **Laporan buku** | Terlaris per judul/penerbit/pengarang/kategori/supplier, nilai persediaan, stok lambat, saran pemesanan ulang, konflik stok offline. |
+| **Multi-cabang aman** | Kasir & perangkat hanya untuk outlet-nya; manajer dibatasi outlet yang ditugaskan (dokumen, stok, laporan, order); settlement konsinyasi hanya untuk akses semua outlet. |
+
+Mode **satu pemilik** (`SINGLE_OWNER=1`): tanpa langganan/batas outlet; pendaftaran hanya sekali untuk penyiapan pertama (pendaftaran berikutnya ditolak).
 
 ## Aplikasi
 | Halaman | Untuk |
 |---|---|
-| `/` | Login owner/manajer, daftar usaha, pairing perangkat |
-| `/backoffice.html` | Dashboard pusat, transaksi, laporan lengkap (export Excel), menu, outlet, staff, inventori, promo & Paket Promo, pengaturan |
-| `/pos.html` | Kasir/waiter di tablet (PIN staff) |
-| `/kds.html` | Layar dapur |
-| `/admin.html` | Superadmin (kelola tenant & langganan) |
-| `/tutorial.html` | Panduan & training interaktif per peran (simulasi, kuis, sertifikat) + asisten "Tanya Panduan" |
+| `/` | Login pemilik/manajer, penyiapan pertama, pairing perangkat |
+| `/backoffice.html` | Dashboard, transaksi, laporan, keuangan departemen, katalog buku, stok & pembelian, konsinyasi, laporan buku, menu kafe, outlet, staff, pengaturan |
+| `/pos.html` | Kasir di tablet (PIN staff) |
+| `/kds.html` | Layar dapur/bar (outlet kafe) |
+| `/admin.html` | Superadmin teknis (backup, Mode AI, sistem) |
+| `/tutorial.html` | Panduan & training per peran |
 
 ## Menjalankan lokal
 Butuh Node.js 20+.
@@ -25,66 +39,40 @@ npm install
 npm run setup
 npm run dev
 ```
-Buka http://localhost:8787. Isi data demo (server harus berjalan; superadmin uji lokal dibuat otomatis lewat `scripts/superadmin.mjs --local`):
-```bash
-npm run seed
-```
-- Owner demo: `demo@relapos.local` / `demo12345`
-- Superadmin: `admin@relapos.local` / `admin12345`
-- PIN staff: manager `111111`, kasir `1234`, waiter `2222`
-
-Uji tablet: Back office → Perangkat → buat kode → buka `/` di tab lain → "Perangkat Outlet".
+Buka http://localhost:8787 lalu daftar sekali (penyiapan pertama). Buat `.dev.vars` berisi `JWT_SECRET=<acak ≥32 karakter>`.
 
 Test:
 ```bash
 npm test
 ```
+Skenario toko buku (18 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
 ```bash
-npm run smoke
+node scripts/books-scenarios.mjs http://localhost:8787
 ```
-Simulasi menyeluruh (131 skenario + fuzz, hanya ke server lokal):
+Skenario regresi ReLa (133 skenario; jalankan server dengan `--var SINGLE_OWNER:0` dan database kosong):
 ```bash
 npm run scenarios
 ```
+Data demo (Toko Utama buku+kafe, Cabang 1 buku saja, 10.000+ judul, transaksi harian): `node scripts/demo-buku.mjs http://localhost:8787` — akun demo ditulis ke `.demo-buku.md` (tidak ikut git).
 
 ## Deploy ke Cloudflare
 1. `npx wrangler login`
-2. `npx wrangler d1 create relapos-core` → salin `database_id` ke `wrangler.jsonc`.
-3. `npx wrangler secret put JWT_SECRET` (string acak ≥ 32 karakter). Opsional: `RESEND_API_KEY` + var `MAIL_FROM`.
-4. Ubah `vars` di `wrangler.jsonc`: `APP_URL` (domain produksi), `SUPERADMIN_EMAILS`.
-5. `npm run deploy`
-6. Buat akun superadmin (email harus ada di `SUPERADMIN_EMAILS`; pendaftaran publik dengan email ini diblokir): `node scripts/superadmin.mjs <email>` — password diketik di terminal.
+2. `npx wrangler d1 create relapos-buku-core` → salin `database_id` ke `wrangler.jsonc`.
+3. `npx wrangler r2 bucket create relapos-buku-backup` dan `npx wrangler r2 bucket create relapos-buku-media`.
+4. `npx wrangler secret put JWT_SECRET` (string acak ≥ 32 karakter).
+5. Ubah `routes` & `APP_URL` di `wrangler.jsonc` ke subdomain Anda (default `buku.rela.my.id`). Isi `SUPERADMIN_EMAILS` bila perlu panel teknis.
+6. `npm run deploy`, lalu buka domain itu dan lakukan penyiapan pertama (akun pemilik).
 
-Domain produksi: **https://pos.rela.my.id** (`APP_URL`) — satu-satunya alamat (`routes` di `wrangler.jsonc`; `workers_dev` & `preview_urls` dimatikan agar tidak ada jalan pintas yang melewati aturan WAF rate limiting di zona rela.my.id).
-
-## Ganti domain (saat sudah live)
-Data (D1, Durable Object, backup R2) **tidak terikat domain** — tidak ada yang hilang. Yang perlu disesuaikan:
-1. Domain baru masuk ke akun Cloudflare yang sama (DNS dikelola Cloudflare). **Jangan** membuat DNS record subdomainnya sendiri — custom domain Worker membuatnya saat deploy.
-2. `wrangler.jsonc`: tambahkan pattern domain baru di `routes` (biarkan domain lama selama masa transisi) dan ubah `APP_URL` → commit & push.
-3. Cloudflare → domain baru → **Security → WAF → Rate limiting**: buat ulang aturan dengan `http.host` domain baru.
-4. **Semua perangkat & pengguna login ulang di alamat baru**: data login/tablet tersimpan di browser per alamat (localStorage), jadi tablet kasir & layar dapur dipasangkan ulang (kode 6 digit), PWA dipasang ulang, printer dipilih ulang. Pastikan tidak ada transaksi tertunda di tablet sebelum pindah.
-5. Bila email sudah aktif: domain pengirim (`MAIL_FROM`) diverifikasi ulang bila ikut berganti.
-6. Matikan Rocket Loader, Email Obfuscation, dan Bot Fight Mode di zona baru (mengubah HTML/JS atau menantang tablet).
-7. Setelah semua outlet pindah (Back Office → Perangkat), hapus domain lama dari `routes`. Jangan memakai redirect 301 untuk `/api/*` selama masih ada tablet di alamat lama (permintaan POST akan rusak).
+Catatan: aplikasi ini memakai Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`, dan cache service worker `relapos-buku-*`, sehingga tidak bercampur dengan ReLa POS walau di akun Cloudflare yang sama. Setelah dipakai, **jangan mengganti** nama Worker (data Durable Object terikat ke Worker), nama IndexedDB `relapos`, maupun salt HKDF di `src/lib/crypto.js`.
 
 ## Backup & pemulihan
-**Status: aktif** (bucket `relapos-backup`). Untuk instalasi baru: aktifkan R2 di dashboard → `npx wrangler r2 bucket create relapos-backup` → binding `r2_buckets` di `wrangler.jsonc`.
+**Status: aktif** (bucket `relapos-buku-backup`). Untuk instalasi baru: aktifkan R2 di dashboard → `npx wrangler r2 bucket create relapos-buku-backup` → binding `r2_buckets` di `wrangler.jsonc`.
 
 Setelah aktif: backup otomatis tiap tenant setiap malam 03:30 WIB (`tenant-<id>/<tanggal>.ndjson`; dijalankan ulang di hari yang sama = menimpa file hari itu; file > 35 hari dihapus otomatis) berisi semua data termasuk hash PIN, kunci persetujuan, dan foto menu.
 Superadmin → klik tenant → **Backup**: "Backup sekarang" dan **Pulihkan** (ketik nama usaha untuk konfirmasi; keadaan sebelum pulih dicadangkan otomatis).
-Database inti (D1) punya Time Travel bawaan Cloudflare (pemulihan titik waktu 30 hari): `npx wrangler d1 time-travel restore relapos-core --timestamp <waktu>`.
+Database inti (D1) punya Time Travel bawaan Cloudflare (pemulihan titik waktu 30 hari): `npx wrangler d1 time-travel restore relapos-buku-core --timestamp <waktu>`.
 
-## Landing page (rela.my.id) + CMS
-Folder `site/`: halaman pemasaran di **https://rela.my.id** (Worker terpisah `rela-site`, tidak ikut Workers Builds aplikasi). `www.rela.my.id` dialihkan 301 ke domain utama; header keamanan (CSP tanpa script) & cache diatur di `site/src/index.js`.
-- **Edit tanpa coding: Superadmin → Website.** Ubah teks hero, label promo & kartu harga, fitur (ikon/judul/teks, tambah/hapus), "Untuk pemilik/kasir", FAQ, ajakan penutup, nomor & pesan WhatsApp, SEO, serta **ganti gambar laptop & tablet** (unggah → dikompres WebP maks. 1600 px). Alur: **Simpan draf → Pratinjau** (tautan rahasia berlaku 30 menit) **→ Terbitkan**; "Batalkan draf" kembali ke versi tayang. Halaman publik diperbarui paling lambat ±1 menit (cache).
-- Penyimpanan: D1 `site_content` (key `draft` / `published` / `preview`, migrasi 0007), gambar di R2 `relapos-media` dengan awalan `site/` (dilayani `rela.my.id/media/<id>`). API superadmin `/api/admin/site`, `/site/publish`, `/site/discard`, `/site/preview`, `/site/image`. Isi bawaan & pembersih input: `site/src/content.js` (teks polos, panjang dibatasi, kosong = isi bawaan); template: `site/src/render.js` + `site/public/site.css`.
-- Gambar bawaan (`site/public/img/dashboard-owner.webp` & `pos-kasir.webp`) = screenshot asli aplikasi dengan data demo lokal (`scripts/demo-burger.mjs` ke localhost; foto menu demo dari Unsplash, lisensi Unsplash). Untuk mengganti tanpa CMS: timpa file dengan nama sama (rasio 16:10, lebar 1400–1600 px) lalu deploy ulang.
-- Lokal: preview `site` di `.claude/launch.json` (`wrangler dev --config site/wrangler.jsonc --port 8790 --persist-to .wrangler/state`, berbagi D1/R2 lokal dengan aplikasi); isi `SITE_URL="http://localhost:8790"` di `.dev.vars` agar pratinjau & gambar Superadmin mengarah ke situs lokal.
-- Deploy (akun Cloudflare ReLa): `npx wrangler d1 migrations apply CORE --remote` (sekali, bila ada migrasi baru) lalu `npx wrangler deploy --config site/wrangler.jsonc`. Perubahan teks/gambar lewat CMS **tidak** perlu deploy.
-- Cek tampilan setelah mengubah `site.css`/template: `node scripts/site-audit.mjs` (lokal) — memeriksa 9 lebar layar (1920 → 360 px): tidak ada geser ke samping, elemen terpotong, gambar tertarik/terdistorsi, atau teks terlalu kecil. Naikkan `CSS_V` di `site/src/render.js` setiap kali `site.css` berubah agar browser tidak memakai CSS lama.
-- Harga di halaman: promo terbatas "mulai Rp50rb/bulan" (syarat via WhatsApp) + catatan harga normal sesuai Syarat & Ketentuan. Ubah/matikan label promo di Superadmin → Website → Promo & harga bila promo berakhir.
-
-## Foto menu (R2)
+## Foto menu & sampul buku (R2)
 Foto menu disimpan di bucket R2 `relapos-media` (binding `MEDIA`), kunci `<id usaha>/<id foto>` (acak, immutable, cache 1 tahun).
 - **Dengan domain gambar** (disarankan): R2 → `relapos-media` → Settings → Custom Domains → mis. `img.rela.my.id` (atau `npx wrangler r2 bucket domain add relapos-media --domain img.rela.my.id --zone-id <Zone ID>`), lalu isi var `MEDIA_URL` = `https://img.rela.my.id` → deploy. Foto dilayani langsung dari cache Cloudflare: **tidak dihitung request Worker/Durable Object**.
 - **Tanpa domain gambar** (`MEDIA_URL` kosong): foto lewat `/api/f/<id usaha>/<id foto>`, Worker membaca langsung dari R2 (tanpa Durable Object).
@@ -105,37 +93,14 @@ Pilihan B — Resend: `npx wrangler secret put RESEND_API_KEY` + isi `MAIL_FROM`
 ## Pemantauan
 Superadmin → **Sistem**: error server 24 jam/7 hari, endpoint yang paling sering error, status email/backup/AI. Cron harian 08:00 WIB membersihkan log lama dan mengirim ringkasan error ke email superadmin (bila email aktif).
 
-## Legal
-`/syarat.html` dan `/privasi.html` (versi 16 Oktober 2026; sebaiknya ditinjau ahli hukum). Pendaftar wajib mencentang persetujuan; versinya dicatat (`TERMS_VERSION` di `src/auth.js`).
-
-## Tenant demo
-`node scripts/demo-burger.mjs <URL> --email <email-owner> [--days 14] [--activate wrangler|admin]` membuat tenant **Burger Mantul** (Jogja, Solo, Semarang) lengkap: menu & varian, resep & stok, promo, member, staff, riwayat ±14 hari (tutup hari, void, refund), serta kondisi hari ini (shift buka, meja terisi, tiket dapur). Kredensial ditulis ke `.demo-burger-mantul.md` (diabaikan git). Langganan demo: 3 outlet.
-`node scripts/demo-close.mjs <URL>` merapikan demo: order terbuka dibayar, semua shift ditutup, semua tablet demo dicabut → Tutup Hari bisa langsung dilakukan; buka kasir lagi dengan memasangkan tablet sendiri.
-
-## Impor menu
-Back Office → Menu & Harga → **Impor Excel**: unduh template .xlsx (sheet Menu + Petunjuk; daftar pilihan kategori/stasiun/pajak diambil dari data usaha, harga divalidasi angka), isi, lalu unggah .xlsx langsung (CSV tetap diterima; dibaca di browser dengan ExcelJS). Kolom: nama, harga, kategori, stasiun, sku, deskripsi, pajak, varian. Sheet **Varian** (grup, pilihan, harga tambahan, min/maks pilih) membuat/memperbarui grup modifier — dicocokkan lewat nama; pilihan bernama sama mempertahankan ID (tablet & transaksi offline) dan resepnya. Pratinjau dulu (error menyebut nomor baris Excel); SKU/nama sama → diperbarui; kategori baru dibuat otomatis; maks. 1000 baris. **Unduh menu saat ini** (termasuk varian) → ubah massal di Excel → impor kembali.
-Template umum (tanpa data usaha, untuk dibagikan): [templates/template-impor-menu.xlsx](templates/template-impor-menu.xlsx) — buat ulang dengan `node scripts/menu-template.mjs` (isi dari `public/js/shared/menu-template.js`, sama dengan tombol di aplikasi).
-
-## Paket & harga (lihat /syarat.html)
-| Paket | Bulanan / outlet | Tahunan / outlet | Atur di Superadmin → tenant → Fitur |
-|---|---|---|---|
-| Basic | Rp 100.000 | Rp 1.000.000 | matikan **Layar Dapur (KDS)**, **Inventori & resep** & **Pesan mandiri (QR meja)** |
-| Pro | Rp 200.000 | Rp 2.000.000 | semua fitur aktif |
-
-Harga **per outlet aktif** (`OUTLETS_PER_PACK = 1`; kolom `tenants.outlet_packs` = jumlah outlet berlangganan), mis. 3 outlet Basic = Rp 300.000/bulan. Trial 14 hari: 1 outlet. Pembayaran: transfer SeaBank a.n. Haritrisna Suryadimarta, konfirmasi via WhatsApp; aktifkan lewat Superadmin → Perpanjang langganan.
-
-## Fitur per tenant
-Superadmin → klik tenant → **Fitur**: KDS, Meja & denah, Inventori & resep, Promo/pelanggan/poin, Pesan mandiri (QR meja), Asisten AI bisa dimatikan per usaha
-(mis. usaha yang hanya butuh transaksi). Ditegakkan di server; tablet menyesuaikan saat memuat ulang data. Definisi: `public/js/shared/features.js`.
-
 ## Paket Promo (bundle menu)
-Back Office → Promo & Pelanggan → **Paket Promo**: beberapa menu dengan satu harga (isi tetap + grup pilihan, mis. "Pilih minuman" dengan tambahan harga), jadwal (hari/jam/tanggal/outlet/channel), harga per channel opsional. Ikut fitur **Promo/pelanggan/poin** (Basic & Pro).
+Back Office → Promo & Pelanggan → **Paket Promo**: beberapa menu dengan satu harga (isi tetap + grup pilihan, mis. "Pilih minuman" dengan tambahan harga), jadwal (hari/jam/tanggal/outlet/channel), harga per channel opsional. 
 - Disimpan sebagai baris `menus` dengan kolom `bundle` (JSON); tidak tampil di Menu & Harga/impor Excel (endpoint `/t/bundles`). Hapus = nonaktif + disembunyikan agar transaksi offline lama tetap diterima.
 - Kasir & halaman tamu: kategori virtual **Paket Promo** (id -1); pilihan isi = grup modifier virtual ber-id negatif (`public/js/shared/bundle.js`), sehingga dialog varian, pesan QR & offline memakai jalur yang sama.
 - Server menghitung ulang harga, pilihan, jadwal, dan isi (`priceBundle`); item order membawa `bundle` (isi + stasiun). Tiket dapur dipecah per isi ke stasiun masing-masing (`Bundle.kitchenLines`, void sebagian ikut mengurangi), stok dipotong dari resep tiap isi (hanya bila Inventori aktif), laporan menu mencatat porsi isi di kolom `bundle_qty` ("Lewat Paket Promo"), HPP paket = isi tetap + pilihan termurah.
 - Isi habis → paket HABIS; isi nonaktif/tidak dijual di outlet → paket tidak tampil.
 
-## Pesan mandiri (QR meja) — paket Pro
+## Pesan mandiri (QR meja, outlet kafe)
 - Back Office → Outlet & Meja → tombol **QR** pada kartu outlet: QR per meja (kode rahasia acak per meja), **Cetak semua QR** (A4, 2 per baris / Simpan PDF), **Ganti kode** (QR lama langsung tidak berlaku). Saklar per outlet: Pengaturan outlet → "Terima pesanan dari QR meja".
 - Tamu membuka `/pesan.html#<id usaha>.<kode meja>` (kode di hash agar tidak tercatat di log/Referer): menu & harga dine-in, varian, catatan, nama panggilan → **Kirim** → status (menunggu / diterima + nomor order / ditolak + alasan). Pembayaran di kasir.
 - API publik `/api/public/<id usaha>/menu|orders|orders/:id`: Worker cek usaha + paket/fitur (D1), Durable Object cek kode meja, saklar outlet, lisensi, menu/varian/stok. Batas: 30 baris & 50 porsi per item, 3 pesanan menunggu per meja, 8 pesanan/10 menit per meja, 60 menunggu per outlet, ditambah rate limit WAF per IP; `client_id` mencegah dobel saat kirim ulang.
@@ -144,17 +109,9 @@ Back Office → Promo & Pelanggan → **Paket Promo**: beberapa menu dengan satu
 
 ## Asisten panduan (Tanya Panduan)
 Tombol **Tanya Panduan** di `/tutorial.html` menjawab pertanyaan dari isi panduan.
-- **Tanpa pengaturan apa pun:** pencarian panduan (gratis, jalan offline) — menampilkan potongan pelajaran paling relevan + tautan ke pelajarannya.
-- **Opsional, jawaban AI (Gemini, gratis):** buat API key di [Google AI Studio](https://aistudio.google.com/apikey), lalu masukkan di
-  **Superadmin → Asisten AI → Tambah API key** (maks. 5 kunci, langsung diuji ke Google, disimpan terenkripsi).
-  - Kunci dipakai **bergiliran (round robin)**. Kunci yang kena limit per menit diistirahatkan sesuai saran Google, kuota harian habis → sampai reset harian, kunci ditolak → 6 jam; permintaan otomatis pindah ke kunci berikutnya.
-  - Di panel yang sama: model, batas pertanyaan per usaha & total per 24 jam, status/riwayat error tiap kunci, tombol Uji/Pulihkan/Nonaktifkan.
-  - Alternatif lewat terminal: `npx wrangler secret put GEMINI_API_KEY` (ikut bergiliran).
-  - Kuota gratis Google dihitung **per project**, bukan per kunci: beberapa kunci dari project yang sama tetap berbagi satu kuota.
-  - Kunci dienkripsi dengan `JWT_SECRET`; jika secret itu diganti, kunci AI harus dimasukkan ulang.
-
-  Jawaban AI hanya untuk pengguna yang login (akun Back Office atau tablet yang sudah dipasangkan); tanpa login/offline/kuota habis otomatis kembali ke pencarian.
-  Catatan: di tier gratis, Google boleh memakai isi pertanyaan untuk meningkatkan produknya — jangan ketik data pribadi/rahasia di chat.
+- **Tanpa pengaturan apa pun:** pencarian panduan (gratis, jalan offline) — potongan pelajaran paling relevan + tautan ke pelajarannya.
+- **Opsional, Mode AI:** masukkan API key di **Superadmin → Mode AI** (maks. 5 kunci, diuji saat disimpan, dienkripsi dengan `JWT_SECRET`; kunci dipakai bergiliran). Di panel yang sama: model, batas pertanyaan per hari, status tiap kunci.
+- Jawaban Mode AI hanya untuk pengguna yang login; tanpa login/offline/kuota habis otomatis kembali ke pencarian. Jangan ketik data pribadi/rahasia di chat.
 
 ## Tablet & printer
 - Android + **Chrome ≥ 138**, buka aplikasi lalu "Install/Tambahkan ke layar utama".
@@ -163,39 +120,6 @@ Tombol **Tanya Panduan** di `/tutorial.html` menjawab pertanyaan dari isi pandua
 
 ## Offline
 Transaksi, kirim dapur, bayar, dan shift tetap bisa saat internet putus; data disimpan di tablet dan dikirim otomatis saat online. Pindah/gabung/split bill, refund, tutup shift & tutup hari butuh online. Jangan hapus data browser selama header menampilkan "tertunda".
-
-## Kapasitas & kuota Cloudflare (hasil `scripts/capacity.mjs`)
-Diukur dengan alur tablet asli (1 request per aksi kasir, layar dapur, back office), `DEBUG_METRICS=1` di `.dev.vars`:
-per transaksi ±8,3 request, ±10 baris ditulis, ±150 baris dibaca. Proyeksi **3 tenant × 10 outlet × 100 trx/hari**:
-
-| Kuota Free (per hari) | Pemakaian | |
-|---|---|---|
-| Worker requests 100.000 | ±31.000 | 31% |
-| Durable Object requests 100.000 | ±37.000 | 37% |
-| Baris ditulis 100.000 | ±30.000 (bisa ±2× bila indeks dihitung) | 30–60% |
-| Baris dibaca 5.000.000 | 1,0 jt (hari 1) → ±5 jt (±1 tahun, karena backup harian membaca semua data) | 21% → 100% |
-
-Di paket Free, melewati satu batas = operasi **gagal** sampai 07:00 WIB. Rekomendasi: **Workers Paid ($5/bln)** saat tenant berbayar pertama;
-kebutuhan skenario di atas (±0,9 jt req Worker, ±1,1 jt req DO, ±0,9 jt baris tulis per bulan) masih di dalam kuota Paid (± $5,02/bln).
-Satu tenant = satu Durable Object: simulasi 10 outlet bersamaan memproses ±105 request/detik tanpa error (kebutuhan puncak ±1 request/detik).
-
-### Proyeksi biaya Workers Paid ($5/bln, harga Okt 2026)
-Per outlet (100 trx/hari): ±31 rb request Worker, ±37 rb request DO, 30–60 rb baris ditulis per bulan; data tumbuh ±15 MB/bulan, backup ±9 MB/bulan.
-Durasi Durable Object hampir nol: WebSocket Hibernation + auto-response ping (tablet tersambung tidak ditagih).
-
-| Jatah Paid | Terlampaui saat | Tarif lebih |
-|---|---|---|
-| R2 penyimpanan backup 10 GB (35 salinan harian per tenant) | ±30 outlet-bulan data | $0,015/GB-bln |
-| Request DO 1 jt/bln | ±27 outlet | $0,15/jt |
-| Penyimpanan SQLite DO 5 GB | ±330 outlet-bulan | $0,20/GB-bln |
-| Workers Logs 20 jt/bln | ±290 outlet | $0,60/jt |
-| Request Worker 10 jt / CPU 30 jt ms | ±300 outlet | $0,30/jt |
-
-Perkiraan total setelah 12 bulan: 10 outlet ±$5,4 · 30 outlet ±$6,8 · 100 outlet ±$13,6 · 300 outlet ±$34 per bulan (2–9% dari pendapatan langganan Basic).
-Kelebihan dibulatkan ke atas per satuan (mis. 1 jt request). Pengeluaran terbesar jangka panjang = salinan backup R2; bisa dihemat dengan retensi 7 harian + 4 mingguan + 3 bulanan.
-
-## Nama teknis
-Worker `relapos`, D1 `relapos-core`, R2 `relapos-backup`, IndexedDB `relapos` & cache service worker `relapos-*` di tablet. **Setelah ada pelanggan, jangan mengganti** nama IndexedDB/cache/lock (antrian transaksi offline di tablet hilang), salt HKDF di `src/lib/crypto.js` (data terenkripsi tidak bisa dibuka), maupun nama Worker (Durable Object = data tenant terikat ke Worker).
 
 ## Update aplikasi
 Push ke branch `main` → Cloudflare otomatis build & deploy. **Jika ada file baru di `migrations/`, jalankan dulu sebelum push:**

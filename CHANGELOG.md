@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.0.0] — 2026-12-16 · ReLa POS - Buku & Cafe
+
+Fork dari ReLa POS v2.9.2 sebagai aplikasi terpisah (Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`) untuk satu pemilik dengan banyak cabang. Riwayat di bawah versi ini adalah riwayat ReLa POS.
+
+### Baru — Toko Buku & bill gabungan
+- **Departemen per outlet** (`has_books`, `has_cafe`): outlet gabungan buku + kafe dalam satu bill, cabang khusus buku tanpa menu kafe/meja/dapur. Pajak ritel terpisah (`retail_tax_rate/label`) hanya untuk barang bertanda kena pajak; service & pajak kafe tidak dikenakan ke buku. `Money.calc` menghasilkan `tax_cafe`/`tax_book`, `Money.split` memecah bill per departemen tanpa selisih pembulatan.
+- **Katalog**: produk (buku/ATK), ISBN-13 (ISBN-10 dikonversi), kode internal EAN-13 awalan 20, harga per outlet, harga coret, rak, stok minimum, kepemilikan beli putus/konsinyasi; isi dari ISBN (Open Library → Google Books); impor Excel bertahap (cek dulu, maks. 2.000 baris per kirim) + stok awal per outlet — baris dicocokkan lewat barcode/ISBN/SKU, barang tanpa kode lewat nama yang sama persis (impor stok cabang tidak membuat duplikat); label barcode A4/roll; kategori produk; **Promo Harga** per penerbit/kategori/pengarang/supplier.
+- **Kasir**: katalog di IndexedDB (store `catalog`, DB v2) dengan sinkron delta `/t/catalog?since`, pencarian lokal, pemindai barcode keyboard, mode Buku/Kafe, cek stok cabang lain, dialog stok habis (offline tetap bisa jual), harga coret di keranjang & struk, rincian Buku/Kafe, tombol Kirim hanya untuk item kafe.
+- **Retur & tukar barang** (`order.return`, online): retur sebagian per item, persetujuan manager, pengembalian tunai (mengurangi kas shift) / non-tunai / **kredit tukar** (kode RET… untuk metode bayar *Tukar barang*, sisa kredit dilacak). Stok & hak supplier dikembalikan, laporan dikurangi. Refund penuh ditolak bila order sudah ada retur.
+- **Stok & pembelian**: PO, penerimaan sebagian (HPP rata-rata tertimbang, hutang + jatuh tempo dari termin supplier), retur ke supplier (nota kredit), transfer antar cabang Dikirim → Diterima (selisih tercatat), stok opname scan per rak/kategori (opsi tak terhitung = 0), penyesuaian beralasan, kartu stok, hutang per supplier.
+- **Konsinyasi** 3 skema (bagi hasil % omzet, fee tetap per unit, harga titip nett; mode diskon ditanggung toko/bersama): ledger per penjualan, settlement per supplier (draf → dibayar/batal).
+- **Keuangan per departemen**: `sales_dept_daily`, Laba-Rugi Buku vs Kafe (HPP, hak supplier, komisi channel, pembulatan, selisih stok, biaya per departemen + biaya bersama dialokasikan), biaya operasional, penjualan per departemen; rekap shift & tutup hari per departemen.
+- **Laporan buku**: terlaris per judul/penerbit/pengarang/kategori/supplier, nilai persediaan, stok lambat, saran pemesanan ulang (bisa mengisi PO per supplier), konflik stok offline.
+- **Harga offline**: promo buku diperiksa menurut tanggal transaksi di tablet (bukan tanggal sinkron), sehingga penjualan offline saat promo berjalan tidak tercatat sebagai selisih harga.
+- **Stok offline**: penjualan offline yang membuat stok minus diterima & dicatat sebagai konflik stok; kasir online menolak stok tidak cukup kecuali *Kasir boleh menjual walau stok 0* diaktifkan.
+- Back Office: menu baru Keuangan Departemen, Katalog Buku, Stok & Pembelian, Konsinyasi, Laporan Buku; menu kafe dikelompokkan (disembunyikan bila tidak ada outlet kafe). Panduan: modul Toko Buku, Kasir buku & retur, Keuangan per departemen.
+
+### Diubah
+- **Satu pemilik** (`SINGLE_OWNER=1`): lisensi aktif tanpa batas outlet, pendaftaran kedua ditolak (`registration_closed`). Landing page & CMS situs dihapus.
+- Database & skrip memakai binding `CORE` (bukan nama database) sehingga nama D1 bebas.
+
+### Keamanan multi-cabang
+- Semua endpoint buku memeriksa cakupan outlet (`requireOutlet`/`scopeOutlets`); dokumen transfer terlihat oleh outlet asal & tujuan, penerimaan hanya oleh tujuan; settlement konsinyasi hanya untuk pengguna dengan akses semua outlet.
+
+### Uji
+- `test/books.test.js` (8), `scripts/books-scenarios.mjs` (18 skenario integrasi, termasuk impor 300 ISBN sekaligus), data demo `scripts/demo-buku.mjs` (10.000+ judul, ±2.300 transaksi 1–16 Des), regresi ReLa `scripts/scenarios.mjs` 133/133, unit 41/41.
+
 ## [2.9.2] — 2026-11-27
 
 ### Perbaikan tutup hari

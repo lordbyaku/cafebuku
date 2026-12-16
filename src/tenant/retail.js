@@ -278,9 +278,13 @@ export function registerRetail(router) {
         const errors = [], plan = [], seen = new Set(), newCats = new Map(), newSups = new Map();
         // pencocokan: barcode/ISBN → SKU (dibaca per potongan agar ringan)
         const codes = [...new Set(rows.flatMap(r => [String(r.isbn || '').trim(), String(r.barcode || '').trim()]).map(c => Retail.isbn13(c) || c.replace(/\s+/g, '')).filter(Boolean))];
-        const byCode = new Map(chunked(codes, part => t.db.all(`SELECT id, barcode, isbn FROM products WHERE barcode IN (${inList(part.length)}) OR isbn IN (${inList(part.length)})`, ...part, ...part)).flatMap(p => [[p.barcode, p.id], [p.isbn, p.id]]).filter(([k]) => k));
+        const byCode = new Map(chunked(codes, part => t.db.all(`SELECT id, barcode, isbn FROM products WHERE barcode IN (${inList(part.length)}) OR isbn IN (${inList(part.length)})`, ...part, ...part), 45).flatMap(p => [[p.barcode, p.id], [p.isbn, p.id]]).filter(([k]) => k));
         const skus = [...new Set(rows.map(r => String(r.sku || '').trim()).filter(Boolean))];
         const bySku = new Map(chunked(skus, part => t.db.all(`SELECT id, sku FROM products WHERE sku IN (${inList(part.length)})`, ...part)).map(p => [p.sku, p.id]));
+        // baris tanpa kode (mis. ATK tanpa barcode): cocokkan nama yang sama persis bila hanya ada satu produk bernama itu — impor ulang/stok cabang tidak membuat duplikat
+        const bare = [...new Set(rows.filter(r => !String(r.isbn || '').trim() && !String(r.barcode || '').trim() && !String(r.sku || '').trim()).map(r => String(r.name || '').trim().toLowerCase()).filter(Boolean))];
+        const byName = new Map();
+        for (const p of chunked(bare, part => t.db.all(`SELECT id, lower(name) AS k FROM products WHERE lower(name) IN (${inList(part.length)})`, ...part))) byName.set(p.k, byName.has(p.k) ? null : p.id);
         const num = (v, label, line, { allowEmpty = true } = {}) => {
             const raw = String(v ?? '').trim();
             if (!raw) return allowEmpty ? null : (errors.push({ line, error: `${label} kosong` }), undefined);
@@ -314,7 +318,7 @@ export function registerRetail(router) {
             const supplier = String(r.supplier || '').trim().slice(0, 80);
             if (own === 'consign' && !supplier) return errors.push({ line, error: 'Produk konsinyasi wajib kolom supplier' });
             if (supplier && !sups.has(supplier.toLowerCase())) newSups.set(supplier.toLowerCase(), supplier);
-            const id = (barcode && byCode.get(barcode)) || (isbn && byCode.get(isbn)) || (sku && bySku.get(sku)) || null;
+            const id = (barcode && byCode.get(barcode)) || (isbn && byCode.get(isbn)) || (sku && bySku.get(sku)) || (!isbnRaw && !String(r.barcode || '').trim() && !sku && byName.get(name.toLowerCase())) || null;
             plan.push({
                 id, line, name, isbn, barcode, sku, price, compare, cost, stock, min, year, category, own, supplier,
                 author: String(r.author || '').trim().slice(0, 160), publisher: String(r.publisher || '').trim().slice(0, 100),

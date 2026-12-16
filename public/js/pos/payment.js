@@ -101,7 +101,10 @@ const Payment = {
             $('#py-remain').textContent = rp(s.remaining);
             $('#py-change').textContent = rp(s.change);
         };
-        $$('#py-methods [data-m]').forEach(b => b.onclick = () => { method = b.dataset.m; buf = typeOf(method) === 'cash' ? '' : String(remainingFor(method)); fresh = true; draw(); });
+        $$('#py-methods [data-m]').forEach(b => b.onclick = () => {
+            method = b.dataset.m; buf = typeOf(method) === 'cash' ? '' : String(remainingFor(method)); fresh = true; draw();
+            if (method === 'exchange') { $('#py-ref').placeholder = 'Kode RET…'; $('#py-ref').focus(); } else $('#py-ref').placeholder = 'No. ref (opsional)';
+        });
         $$('.numpad [data-k]', $('#pos-modal-body')).forEach(b => b.onclick = () => {
             const k = b.dataset.k;
             // Ketikan pertama mengganti nominal yang terisi otomatis
@@ -126,11 +129,18 @@ const Payment = {
             if (!s.ok) return toast(s.remaining > 0 ? 'Pembayaran kurang ' + rp(s.remaining) : 'Nominal non-tunai melebihi tagihan', 'error');
             if (Number(buf) > 0) all[all.length - 1].ref = $('#py-ref').value.trim();
             const payments = all.map(l => ({ method: l.method, name: (POS.idx.method[l.method] || {}).name, type: l.type, amount: l.amount, ref: l.ref || '' }));
+            // Kredit tukar barang (dari retur): wajib kode RET…, dicek server saat online
+            const ex = payments.filter(x => x.method === 'exchange');
+            if (ex.length && !POS.online) return errorDialog(new Error('Pembayaran dengan kredit tukar barang butuh koneksi internet'));
+            if (ex.some(x => !/^RET/i.test(x.ref))) return toast('Isi kode kredit tukar (RET…) di kolom No. ref', 'error', 4000);
             $('#py-done').disabled = true;
             try {
                 // Item yang belum dikirim → kirim ke dapur dulu (tiket tercetak & masuk KDS)
                 if ((POS.orders.get(o.id) || o).items.some(i => i.status === 'new')) await OrderView.send(POS.orders.get(o.id) || o, true);
-                const paid = await POS.exec('order.pay', o.id, { payments, shift_id: POS.shift ? POS.shift.id : null }, { keepCurrent: true });
+                const pay = { payments, shift_id: POS.shift ? POS.shift.id : null };
+                // tukar barang: langsung ke server agar kode kredit tervalidasi sebelum transaksi selesai
+                const paid = ex.length ? (await POS.execOnline('order.pay', o.id, pay)).order : await POS.exec('order.pay', o.id, pay, { keepCurrent: true });
+                Catalog.adjustLocal(paid);
                 POS.closeModal();
                 this.done(paid);
             } catch (e) { $('#py-done').disabled = false; errorDialog(e); }

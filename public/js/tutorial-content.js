@@ -1,4 +1,4 @@
-// Isi panduan & training ReLa POS (data saja, tanpa DOM).
+// Isi panduan & training ReLa POS - Buku & Cafe (data saja, tanpa DOM).
 // Dipakai halaman tutorial (browser) dan Worker (asisten AI) — jangan menaruh kode browser di sini.
 (function (root) {
     const ROLES = { owner: 'Pemilik / Owner', manager: 'Manager outlet', cashier: 'Kasir', waiter: 'Waiter / Pelayan', kitchen: 'Dapur / Bar' };
@@ -728,12 +728,127 @@
 
         // ---------------------------------------------------------------------------------
         {
-            id: 'inventory', icon: 'fa-boxes-stacked', title: 'Inventori & resep', roles: ['owner', 'manager'], minutes: 10,
+            id: 'books', icon: 'fa-book', title: 'Toko Buku: katalog & stok', roles: ['owner', 'manager'], minutes: 15,
+            desc: 'Katalog 10.000+ judul, impor Excel, ISBN, label barcode, PO & penerimaan, transfer, opname, konsinyasi.',
+            lessons: [
+                {
+                    title: 'Departemen per outlet', html: `
+                    ${where('Back Office → Outlet → Pengaturan → Departemen yang dijual')}
+                    <ul><li><b>Toko buku & ritel</b>: buku dan ATK/merchandise (stok per eksemplar, barcode).</li>
+                    <li><b>Kafe</b>: menu makanan/minuman, dapur/bar, meja.</li>
+                    <li>Outlet gabungan bisa menjual keduanya dalam <b>satu bill</b>; laporan & laba-rugi tetap terpisah per departemen. Cabang khusus buku cukup mencentang Toko buku saja.</li></ul>
+                    ${tip('Buku umumnya bebas pajak. Isi pajak ritel (mis. PPN 11%) hanya untuk ATK/merchandise yang ditandai "kena pajak". Pajak & service kafe tidak pernah dikenakan ke buku.')}`
+                },
+                {
+                    title: 'Katalog, ISBN & impor Excel', html: `
+                    ${where('Back Office → Katalog Buku')}
+                    <ul><li><b>Judul baru</b>: ketik/scan ISBN lalu <b>Isi dari ISBN</b> — judul, pengarang, penerbit diambil otomatis dari Open Library/Google Books.</li>
+                    <li>Barang tanpa barcode (ATK, merchandise) mendapat <b>kode internal otomatis</b> (awalan 20) — cetak labelnya.</li>
+                    <li><b>Impor Excel</b>: unduh template, isi ribuan baris, pilih outlet untuk stok awal. Sistem memeriksa dulu semua baris; tidak ada yang tersimpan bila masih ada kesalahan. Baris dicocokkan lewat barcode/ISBN/SKU; barang tanpa kode dicocokkan dengan nama yang sama persis, sehingga impor stok untuk cabang lain tidak membuat produk ganda.</li>
+                    <li><b>Harga coret</b>: isi harga coret di judul, atau buat <b>Promo Harga</b> per penerbit/kategori/pengarang/supplier (mis. diskon 20% Penerbit X selama pameran).</li>
+                    <li><b>Cetak label</b>: centang judul → label barcode A4 (3×8) atau roll thermal 50×30 mm.</li></ul>`
+                },
+                {
+                    title: 'Pembelian, transfer & opname', html: `
+                    ${where('Back Office → Stok & Pembelian')}
+                    ${table(['Tab', 'Fungsi'], [
+                        ['<b>Pembelian (PO)</b>', 'Pesanan ke supplier. Tombol "Isi dari saran pemesanan ulang" mengisi judul yang perlu dipesan.'],
+                        ['<b>Penerimaan</b>', 'Terima dari PO (boleh sebagian) atau langsung. Beli putus → HPP rata-rata & hutang dengan jatuh tempo. Titipan → stok masuk tanpa hutang.'],
+                        ['<b>Transfer</b>', 'Kirim ke cabang lain: stok asal berkurang (Dikirim); cabang tujuan menekan Terima dan mengisi jumlah yang datang.'],
+                        ['<b>Opname</b>', 'Per rak/kategori: scan setiap eksemplar, lalu Posting. Selisih tercatat di kartu stok & Laba-Rugi Buku.'],
+                        ['<b>Penyesuaian</b>', 'Rusak, hilang, sampel, koreksi (jumlah negatif untuk mengurangi).'],
+                        ['<b>Retur Supplier</b>', 'Barang beli putus → nota kredit (mengurangi hutang); titipan dikembalikan tanpa nilai.'],
+                        ['<b>Hutang</b>', 'Saldo per supplier & jatuh tempo; tandai lunas per dokumen.']
+                    ])}
+                    ${warn('Penjualan saat tablet offline tetap diterima walau stok ternyata habis. Cek Laporan Buku → Konflik Stok, lalu koreksi dengan opname.')}`
+                },
+                {
+                    title: 'Konsinyasi (buku titipan)', html: `
+                    ${where('Back Office → Konsinyasi')}
+                    <p>Atur skema di data supplier (bisa ditimpa per judul):</p>
+                    ${table(['Skema', 'Hak supplier per penjualan'], [
+                        ['Bagi hasil % omzet', 'persen × penjualan (mis. 70%)'],
+                        ['Fee tetap toko per unit', 'penjualan − (fee toko × jumlah)'],
+                        ['Harga titip nett', 'harga nett × jumlah']
+                    ])}
+                    <p>Hak supplier dicatat setiap penjualan; retur/refund pelanggan otomatis menguranginya. Buat <b>Settlement</b> per supplier sampai tanggal tertentu, cetak laporannya, lalu <b>Tandai dibayar</b>.</p>`
+                }
+            ],
+            quiz: [
+                { q: 'Cabang menerima 18 dari 20 buku yang dikirim. Yang dilakukan cabang tujuan…', o: ['Terima dengan jumlah 18', 'Buat pembelian 18', 'Batalkan transfer'], a: 0, e: 'Isi jumlah yang benar-benar datang; selisih 2 tercatat sebagai kekurangan kiriman.' },
+                { q: 'Buku titipan terjual Rp 100.000 dengan skema bagi hasil 70%. Hak supplier…', o: ['Rp 30.000', 'Rp 70.000', 'Rp 100.000'], a: 1, e: '70% × Rp 100.000 = Rp 70.000; komisi toko Rp 30.000.' }
+            ]
+        },
+
+        // ---------------------------------------------------------------------------------
+        {
+            id: 'pos-books', icon: 'fa-barcode', title: 'Kasir: buku, bill gabungan & retur', roles: ['cashier', 'manager'], minutes: 10,
+            desc: 'Scan barcode, cek stok cabang lain, satu bill buku + kafe, retur & tukar barang.',
+            lessons: [
+                {
+                    title: 'Scan & bill gabungan', html: `
+                    ${where('Kasir → tombol Buku / Kafe di kiri')}
+                    <ul><li>Scan barcode/ISBN kapan saja (pemindai USB/Bluetooth) — buku langsung masuk order, bahkan saat sedang di mode Kafe.</li>
+                    <li>Ketik judul/pengarang di kolom cari untuk mencari manual. Katalog tersimpan di tablet sehingga tetap bisa dicari saat offline.</li>
+                    <li>Stok habis? Kasir menampilkan <b>stok di cabang lain</b> (saat online).</li>
+                    <li>Satu order boleh berisi buku dan menu kafe. Hanya menu kafe yang dikirim ke dapur/bar; buku tidak dikenai service & pajak kafe.</li></ul>
+                    ${tip('Struk menampilkan harga normal yang dicoret, hemat, dan rincian Buku/Kafe.')}`
+                },
+                {
+                    title: 'Retur & tukar barang', html: `
+                    ${where('Kasir → Order → Retur / Tukar (atau tombol Retur di Riwayat hari ini)')}
+                    <ol><li>Masukkan nomor order di struk.</li><li>Pilih buku & jumlah, alasan, dan cara pengembalian.</li><li>Kasir tanpa izin refund meminta PIN manager.</li></ol>
+                    ${table(['Pengembalian', 'Hasil'], [
+                        ['<b>Kredit tukar barang</b>', 'Kode RET… dicetak; pakai metode bayar <b>Tukar barang</b> dan isi kodenya di No. ref'],
+                        ['Uang tunai', 'Keluar dari laci (mengurangi kas shift)'],
+                        ['Non-tunai', 'Dicatat; transfer balik dilakukan manual']
+                    ])}
+                    ${warn('Retur butuh koneksi internet. Menu kafe tidak bisa diretur — gunakan Refund untuk membatalkan seluruh transaksi.')}`
+                }
+            ],
+            quiz: [
+                { q: 'Pelanggan ingin menukar buku cacat dengan judul lain. Pilihan pengembalian yang tepat…', o: ['Uang tunai', 'Kredit tukar barang', 'Refund seluruh order'], a: 1, e: 'Kredit tukar menghasilkan kode RET… yang dipakai membayar buku pengganti.' }
+            ]
+        },
+
+        // ---------------------------------------------------------------------------------
+        {
+            id: 'finance', icon: 'fa-scale-balanced', title: 'Keuangan per departemen', roles: ['owner', 'manager'], minutes: 8,
+            desc: 'Laba-rugi Buku vs Kafe, biaya operasional, laporan terlaris, nilai persediaan, stok lambat.',
+            lessons: [
+                {
+                    title: 'Laba-rugi terpisah', html: `
+                    ${where('Back Office → Keuangan Departemen')}
+                    <ul><li>Setiap bill dipecah per item ke departemen Buku atau Kafe; diskon bill & pembulatan dibagi proporsional.</li>
+                    <li>HPP Buku = HPP rata-rata (beli putus) + hak supplier (titipan). HPP Kafe = resep.</li>
+                    <li><b>Biaya Operasional</b>: catat per departemen, atau <b>Bersama</b> (sewa, listrik) — dibagi otomatis menurut porsi pendapatan.</li>
+                    <li>Pajak yang dipungut ditampilkan terpisah dan tidak dihitung sebagai pendapatan.</li></ul>`
+                },
+                {
+                    title: 'Laporan Buku', html: `
+                    ${where('Back Office → Laporan Buku')}
+                    ${table(['Laporan', 'Kegunaan'], [
+                        ['Terlaris', 'Per judul, penerbit, pengarang, kategori, atau supplier — dengan margin'],
+                        ['Nilai Persediaan', 'Modal di stok (beli putus) & titipan per kategori/outlet'],
+                        ['Stok Lambat', 'Ada stok tetapi tidak terjual 30–365 hari → diskon atau retur ke supplier'],
+                        ['Pemesanan Ulang', 'Saran jumlah pesan dari laju jual'],
+                        ['Konflik Stok', 'Penjualan offline yang membuat stok minus']
+                    ])}`
+                }
+            ],
+            quiz: [
+                { q: 'Sewa gedung outlet gabungan dicatat sebagai departemen…', o: ['Buku', 'Kafe', 'Bersama'], a: 2, e: 'Biaya Bersama dibagi otomatis ke Buku & Kafe menurut porsi pendapatan.' }
+            ]
+        },
+
+        // ---------------------------------------------------------------------------------
+        {
+            id: 'inventory', icon: 'fa-boxes-stacked', title: 'Bahan baku kafe & resep', roles: ['owner', 'manager'], minutes: 10,
             desc: 'Bahan baku, resep, pembelian, waste, opname, transfer, HPP.',
             lessons: [
                 {
                     title: 'Bahan baku & resep', html: `
-                    ${where('Back Office → Inventori → Bahan Baku')}
+                    ${where('Back Office → Bahan Baku Kafe → Bahan Baku')}
                     <ul><li>Tambah bahan dengan <b>satuan pakai</b> (gr, ml, pcs…) dan <b>stok minimum</b>.</li>
                     <li>Atur resep di <b>Menu & Harga → Menu</b> (takaran per porsi) dan di opsi modifier (mis. Extra Shot).</li>
                     <li>Setiap transaksi lunas otomatis <b>memotong stok outlet</b> sesuai resep.</li></ul>
@@ -741,7 +856,7 @@
                 },
                 {
                     title: 'Mutasi stok', html: `
-                    ${where('Back Office → Inventori → Stok (pilih outlet di header)')}
+                    ${where('Back Office → Bahan Baku Kafe → Stok (pilih outlet di header)')}
                     ${table(['Tombol', 'Fungsi'], [
                         ['<b>Pembelian</b>', 'Stok masuk dari supplier; isi harga per satuan → harga rata-rata bahan diperbarui otomatis'],
                         ['<b>Opname</b>', 'Isi stok hasil hitung fisik; selisih dicatat otomatis'],

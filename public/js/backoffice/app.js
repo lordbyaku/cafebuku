@@ -52,9 +52,12 @@ const BO = {
         $('#tenant-name').textContent = t.name;
         $('#user-role').textContent = `${u.name} · ${ROLE_LABEL[u.role] || u.role}`;
         $('#user-avatar').textContent = u.name.split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase();
+        const books = this.outlets.some(o => o.has_books), cafe = this.outlets.some(o => o.has_cafe);
         const nav = [
-            ['UTAMA'], ['dashboard', 'fa-chart-line', 'Dashboard'], ['transactions', 'fa-receipt', 'Transaksi'], ['reports', 'fa-file-lines', 'Laporan'],
-            ['KATALOG'], ['menu', 'fa-utensils', 'Menu & Harga'], ['marketing', 'fa-tags', 'Promo & Pelanggan'], ['inventory', 'fa-boxes-stacked', 'Inventori'],
+            ['UTAMA'], ['dashboard', 'fa-chart-line', 'Dashboard'], ['transactions', 'fa-receipt', 'Transaksi'], ['reports', 'fa-file-lines', 'Laporan Penjualan'], ['finance', 'fa-scale-balanced', 'Keuangan Departemen'],
+            ...(books ? [['TOKO BUKU'], ['books', 'fa-book', 'Katalog Buku'], ['bookstock', 'fa-boxes-stacked', 'Stok & Pembelian'], ['consign', 'fa-handshake', 'Konsinyasi'], ['bookreports', 'fa-chart-column', 'Laporan Buku']] : []),
+            ...(cafe ? [['KAFE'], ['menu', 'fa-utensils', 'Menu & Harga'], ['inventory', 'fa-wheat-awn', 'Bahan Baku Kafe']] : []),
+            ['PELANGGAN'], ['marketing', 'fa-tags', 'Promo & Pelanggan'],
             ['OUTLET'], ['outlets', 'fa-store', this.has('tables') ? 'Outlet & Meja' : 'Outlet'], ['devices', 'fa-tablet-screen-button', 'Perangkat'], ['staff', 'fa-users', 'Staff & Akses'],
             ['LAINNYA'], ['settings', 'fa-gear', 'Pengaturan'], ['tutorial', 'fa-graduation-cap', 'Panduan & Training', '/tutorial.html']
         ].filter(n => !this.PAGE_FEATURE[n[0]] || this.has(this.PAGE_FEATURE[n[0]][0]));
@@ -63,7 +66,9 @@ const BO = {
             ? `<div class="px-3 pt-4 pb-1 text-[10px] uppercase tracking-wider text-stone-500">${n[0]}</div>`
             : `<a href="${n[3] || '#' + n[0]}" data-page="${n[0]}" class="nav-item"><i class="fas ${n[1]} w-4"></i>${n[2]}</a>`).join('');
         const lic = t.license;
-        $('#license-box').innerHTML = `<div class="text-stone-400">Langganan</div><div class="text-white font-semibold">${esc(licenseText(lic))}</div><div class="text-stone-500">${this.outlets.filter(o => o.is_active).length}/${lic.max_outlets} outlet aktif</div>`;
+        $('#license-box').innerHTML = lic.max_outlets >= 999
+            ? `<div class="text-stone-400">ReLa POS - Buku & Cafe</div><div class="text-white font-semibold">Edisi pemilik</div><div class="text-stone-500">${this.outlets.filter(o => o.is_active).length} outlet aktif</div>`
+            : `<div class="text-stone-400">Langganan</div><div class="text-white font-semibold">${esc(licenseText(lic))}</div><div class="text-stone-500">${this.outlets.filter(o => o.is_active).length}/${lic.max_outlets} outlet aktif</div>`;
         const banner = $('#license-banner');
         const daysLeft = Math.ceil((lic.until - Date.now()) / 86400000);
         if (lic.state === 'expired' || lic.state === 'suspended') {
@@ -87,7 +92,7 @@ const BO = {
     },
 
     // ---------------------------------------------------------------- router
-    PAGE_FEATURE: { marketing: ['marketing', 'Promo & Pelanggan'], inventory: ['inventory', 'Inventori'] },
+    PAGE_FEATURE: { marketing: ['marketing', 'Promo & Pelanggan'], inventory: ['inventory', 'Inventori'], books: ['inventory', 'Katalog Buku'], bookstock: ['inventory', 'Stok & Pembelian'], consign: ['inventory', 'Konsinyasi'] },
 
     async route() {
         const name = (location.hash.slice(1) || 'dashboard').split('/')[0];

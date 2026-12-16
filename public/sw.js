@@ -1,7 +1,7 @@
 // Service worker: app shell cache-first (aman offline), API selalu ke jaringan, foto menu di-cache permanen.
-const VERSION = '2.9.2+202611270750';
-const CACHE = 'relapos-' + VERSION;
-const IMG_CACHE = 'relapos-img';
+const VERSION = '1.0.0+202612160258';
+const CACHE = 'relapos-buku-' + VERSION;
+const IMG_CACHE = 'relapos-buku-img';
 
 const SHELL = [
     '/', '/index.html', '/pos.html', '/kds.html', '/backoffice.html', '/admin.html',
@@ -9,15 +9,15 @@ const SHELL = [
     '/icons/icon-192.png', '/icons/icon-512.png', '/icons/favicon-32.png', '/icons/favicon.ico', '/icons/apple-touch-icon.png', '/brand/relapos-icon.svg',
     '/vendor/sweetalert2.all.min.js', '/vendor/chart.umd.js', '/vendor/fontawesome/css/all.min.css',
     '/vendor/fontawesome/webfonts/fa-solid-900.woff2', '/vendor/fontawesome/webfonts/fa-regular-400.woff2', '/vendor/fontawesome/webfonts/fa-brands-400.woff2',
-    '/js/shared/money.js', '/js/shared/features.js', '/js/shared/order-ops.js', '/js/shared/pricing.js', '/js/shared/bundle.js', '/js/shared/menu-template.js',
+    '/js/shared/money.js', '/js/shared/features.js', '/js/shared/order-ops.js', '/js/shared/pricing.js', '/js/shared/bundle.js', '/js/shared/menu-template.js', '/js/shared/retail.js', '/js/shared/barcode.js',
     '/js/core/utils.js', '/js/core/api.js', '/js/core/idb.js', '/js/core/realtime.js', '/js/core/pwa.js',
     '/js/core/escpos.js', '/js/core/receipt.js', '/js/core/printer.js', '/js/core/xlsx.js',
     '/js/index.js',
-    '/js/pos/app.js', '/js/pos/sync.js', '/js/pos/order.js', '/js/pos/tables.js', '/js/pos/payment.js', '/js/pos/shift.js', '/js/pos/selforder.js',
+    '/js/pos/app.js', '/js/pos/sync.js', '/js/pos/order.js', '/js/pos/tables.js', '/js/pos/payment.js', '/js/pos/shift.js', '/js/pos/selforder.js', '/js/pos/catalog.js', '/js/pos/returns.js',
     '/js/kds/app.js',
     '/js/backoffice/app.js', '/js/backoffice/dashboard.js', '/js/backoffice/transactions.js', '/js/backoffice/reports.js',
     '/js/backoffice/menu.js', '/js/backoffice/outlets.js', '/js/backoffice/staff.js', '/js/backoffice/inventory.js',
-    '/js/backoffice/marketing.js', '/js/backoffice/settings.js',
+    '/js/backoffice/marketing.js', '/js/backoffice/settings.js', '/js/backoffice/books.js', '/js/backoffice/bookstock.js', '/js/backoffice/bookfin.js',
     '/js/admin/ai.js', '/js/admin/system.js', '/js/admin/app.js',
     '/tutorial.html', '/syarat.html', '/privasi.html', '/js/tutorial-content.js', '/js/tutorial.js', '/js/tutorial-chat.js', '/js/shared/tutorial-search.js'
 ];

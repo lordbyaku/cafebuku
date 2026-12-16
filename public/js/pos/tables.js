@@ -166,8 +166,10 @@ const OrdersView = {
         const el = $('#view-orders');
         const open = [...POS.orders.values()].sort((a, b) => a.opened_at - b.opened_at);
         el.innerHTML = `<div class="h-full flex flex-col p-4"><div class="flex items-center gap-2 mb-4"><div class="inline-flex bg-stone-200/70 rounded-xl p-1"><button data-tab="open" class="tab ${this.tab === 'open' ? 'active' : ''}">Order terbuka (${open.length})</button><button data-tab="history" class="tab ${this.tab === 'history' ? 'active' : ''}">Riwayat hari ini</button></div>
-            <button id="ov-new" class="btn-primary ml-auto"><i class="fas fa-plus"></i>Order baru</button></div><div id="ov-body" class="flex-1 overflow-y-auto thin-scroll"></div></div>`;
+            ${POS.outlet.has_books && (POS.can('refund') || POS.can('pay')) ? '<button id="ov-return" class="btn-outline ml-auto"><i class="fas fa-rotate-left"></i>Retur / Tukar</button>' : ''}
+            <button id="ov-new" class="btn-primary ${POS.outlet.has_books ? '' : 'ml-auto'}"><i class="fas fa-plus"></i>Order baru</button></div><div id="ov-body" class="flex-1 overflow-y-auto thin-scroll"></div></div>`;
         $$('[data-tab]', el).forEach(b => b.onclick = () => { this.tab = b.dataset.tab; this.render(); });
+        const rt = $('#ov-return'); if (rt) rt.onclick = () => Returns.start();
         $('#ov-new').onclick = () => OrderView.newOrder();
         const body = $('#ov-body');
         if (this.tab === 'open') {
@@ -197,9 +199,10 @@ const OrdersView = {
         body.innerHTML = list.length ? `<div class="card overflow-hidden"><table class="tbl whitespace-nowrap"><thead><tr><th>Waktu</th><th>No.</th><th>Channel</th><th>Meja/Pelanggan</th><th>Bayar</th><th>Status</th><th class="text-right">Total</th><th></th></tr></thead><tbody>
             ${list.map(o => `<tr><td>${fmtTime(o.closed_at)}</td><td class="font-mono text-xs">${esc(o.order_no)}</td><td>${esc((POS.idx.channel[o.channel] || {}).name || o.channel)}</td><td>${esc(o.table_name ? 'Meja ' + o.table_name : o.customer_name || '-')}</td>
                 <td>${esc((o.payments || []).map(p => p.name).join(', '))}</td><td><span class="badge ${tone[o.status] || 'bg-stone-100'}">${ORDER_STATUS[o.status] || o.status}</span></td><td class="text-right font-semibold">${rp((o.totals ? o.totals.total : 0) + (o.rounding || 0))}</td>
-                <td class="text-right">${o.status === 'paid' ? `<button class="btn-light !py-1.5" data-rp="${esc(o.id)}"><i class="fas fa-print"></i></button> ${POS.can('refund') || POS.can('pay') ? `<button class="btn-danger !py-1.5" data-rf="${esc(o.id)}">Refund</button>` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>`
+                <td class="text-right">${o.status === 'paid' ? `<button class="btn-light !py-1.5" data-rp="${esc(o.id)}"><i class="fas fa-print"></i></button> ${POS.can('refund') || POS.can('pay') ? `${o.items.some(i => i.product_id && i.status !== 'void') ? `<button class="btn-light !py-1.5" data-rt="${esc(o.id)}">Retur</button> ` : ''}${(o.returns || []).length ? '' : `<button class="btn-danger !py-1.5" data-rf="${esc(o.id)}">Refund</button>`}` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>`
             : '<div class="text-center text-stone-400 py-20">Belum ada transaksi hari ini</div>';
         $$('[data-rp]', body).forEach(b => b.onclick = () => Payment.reprint(list.find(o => o.id === b.dataset.rp)));
         $$('[data-rf]', body).forEach(b => b.onclick = () => Payment.refund(list.find(o => o.id === b.dataset.rf)));
+        $$('[data-rt]', body).forEach(b => b.onclick = () => Returns.dialog(list.find(o => o.id === b.dataset.rt)));
     }
 };

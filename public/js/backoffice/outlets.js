@@ -5,15 +5,16 @@ BO.page('outlets', {
         const lic = BO.me.tenant.license;
         const active = BO.outlets.filter(o => o.is_active).length;
         view.innerHTML = `
-            <div class="flex flex-wrap items-center gap-2 mb-4"><div class="text-sm text-stone-500">${active} dari ${lic.max_outlets} outlet aktif (${esc(licenseText(lic))})</div>
+            <div class="flex flex-wrap items-center gap-2 mb-4"><div class="text-sm text-stone-500">${lic.max_outlets >= 999 ? `${active} outlet aktif` : `${active} dari ${lic.max_outlets} outlet aktif (${esc(licenseText(lic))})`}</div>
             ${BO.isOwner ? `<button id="o-add" class="btn-primary ml-auto" ${active >= lic.max_outlets ? 'disabled title="Kuota paket penuh"' : ''}><i class="fas fa-plus"></i>Outlet baru</button>` : ''}</div>
             <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">${BO.outlets.map(o => `<div class="card p-4 ${o.is_active ? '' : 'opacity-60'}">
                 <div class="flex items-start gap-3"><div class="w-11 h-11 rounded-xl grid place-items-center text-white font-bold" style="background:${outletColor(o.id)}">${esc(o.code.slice(0, 3))}</div>
-                <div class="flex-1 min-w-0"><b>${esc(o.name)}</b><div class="text-xs text-stone-500 truncate">${esc(o.address || 'Alamat belum diisi')}</div></div>
+                <div class="flex-1 min-w-0"><b>${esc(o.name)}</b><div class="text-xs text-stone-500 truncate">${esc(o.address || 'Alamat belum diisi')}</div>
+                <div class="mt-1 flex gap-1">${o.has_books ? '<span class="badge bg-sky-50 text-sky-700"><i class="fas fa-book mr-1"></i>Buku</span>' : ''}${o.has_cafe ? '<span class="badge bg-orange-50 text-orange-700"><i class="fas fa-mug-hot mr-1"></i>Kafe</span>' : ''}</div></div>
                 ${o.is_active ? '<span class="badge bg-emerald-50 text-emerald-700">Aktif</span>' : '<span class="badge bg-stone-100">Nonaktif</span>'}</div>
                 <div class="grid grid-cols-3 gap-2 mt-4 text-xs text-center">
-                    <div class="bg-stone-50 rounded-lg p-2"><div class="text-stone-400">${esc(o.tax_label)}</div><b>${o.tax_rate}%${o.tax_inclusive ? ' (incl)' : ''}</b></div>
-                    <div class="bg-stone-50 rounded-lg p-2"><div class="text-stone-400">Service</div><b>${o.service_rate}%</b></div>
+                    <div class="bg-stone-50 rounded-lg p-2"><div class="text-stone-400">${o.has_cafe ? esc(o.tax_label) + ' kafe' : 'Pajak kafe'}</div><b>${o.has_cafe ? o.tax_rate + '%' + (o.tax_inclusive ? ' (incl)' : '') : '-'}</b></div>
+                    <div class="bg-stone-50 rounded-lg p-2"><div class="text-stone-400">${o.has_books ? esc(o.retail_tax_label || 'PPN') + ' ATK' : 'Service'}</div><b>${o.has_books ? (o.retail_tax_rate || 0) + '%' : o.service_rate + '%'}</b></div>
                     <div class="bg-stone-50 rounded-lg p-2"><div class="text-stone-400">Tutup hari</div><b>${String(o.day_cutoff_hour).padStart(2, '0')}:00</b></div>
                 </div>
                 <div class="flex gap-2 mt-4"><button class="btn-light flex-1" data-edit="${o.id}"><i class="fas fa-gear"></i>Pengaturan</button>${BO.has('tables') ? `<button class="btn-light flex-1" data-tables="${o.id}"><i class="fas fa-chair"></i>Area & Meja</button>` : ''}${BO.has('tables') && BO.has('selforder') ? `<button class="btn-light" data-qr="${o.id}" title="QR meja untuk pesan mandiri"><i class="fas fa-qrcode"></i>QR</button>` : ''}</div>
@@ -28,7 +29,7 @@ BO.page('outlets', {
     },
 
     edit(o) {
-        o = o || { name: '', code: '', address: '', phone: '', tz_offset_min: 420, day_cutoff_hour: 4, tax_rate: 10, tax_label: 'PBJT', service_rate: 0, tax_on_service: 1, tax_inclusive: 0, cash_rounding: 0, require_shift: 1, receipt_header: BO.me.tenant.name, receipt_footer: 'Terima kasih', self_order: 1, is_active: 1 };
+        o = o || { name: '', code: '', address: '', phone: '', tz_offset_min: 420, day_cutoff_hour: 4, tax_rate: 10, tax_label: 'PBJT', service_rate: 0, has_books: 1, has_cafe: 0, retail_tax_rate: 0, retail_tax_label: 'PPN', tax_on_service: 1, tax_inclusive: 0, cash_rounding: 0, require_shift: 1, receipt_header: BO.me.tenant.name, receipt_footer: 'Terima kasih', self_order: 1, is_active: 1 };
         const form = BO.form({
             title: o.id ? 'Pengaturan ' + o.name : 'Outlet Baru', size: 'max-w-2xl',
             fields: [
@@ -39,7 +40,14 @@ BO.page('outlets', {
                 { name: 'phone', label: 'Telepon', value: o.phone, maxlength: 30, col: 1 },
                 { name: 'tz_offset_min', label: 'Zona waktu', type: 'select', value: o.tz_offset_min, col: 1, options: [{ value: 420, label: 'WIB (UTC+7)' }, { value: 480, label: 'WITA (UTC+8)' }, { value: 540, label: 'WIT (UTC+9)' }] },
                 { name: 'day_cutoff_hour', label: 'Jam pergantian hari bisnis', type: 'select', value: o.day_cutoff_hour, col: 1, options: [0, 1, 2, 3, 4, 5, 6].map(h => ({ value: h, label: String(h).padStart(2, '0') + ':00' })), help: 'Transaksi sebelum jam ini masuk hari sebelumnya' },
-                { type: 'section', label: 'Pajak & service' },
+                { type: 'section', label: 'Departemen yang dijual' },
+                { name: 'has_books', label: 'Toko buku & ritel (buku, ATK)', type: 'checkbox', value: o.has_books, col: 1 },
+                { name: 'has_cafe', label: 'Kafe (menu makanan/minuman, dapur/bar)', type: 'checkbox', value: o.has_cafe, col: 1 },
+                { type: 'html', html: '<p class="text-xs text-stone-500 -mt-1">Outlet gabungan bisa menjual keduanya dalam satu bill; laporan & laba-rugi tetap dipisah per departemen. Minimal satu dicentang.</p>' },
+                { type: 'section', label: 'Pajak ritel (buku & ATK)' },
+                { name: 'retail_tax_label', label: 'Nama pajak ritel', value: o.retail_tax_label || 'PPN', maxlength: 20, col: 1 },
+                { name: 'retail_tax_rate', label: 'Tarif (%) — hanya barang bertanda "kena pajak"', type: 'number', step: '0.01', min: 0, max: 20, value: o.retail_tax_rate || 0, col: 1, help: 'Buku umumnya bebas PPN; isi untuk ATK/merchandise yang kena pajak (tandai per judul/kategori).' },
+                { type: 'section', label: 'Pajak & service kafe' },
                 { name: 'tax_label', label: 'Nama pajak', value: o.tax_label, maxlength: 20, col: 1, help: 'mis. PBJT / PB1' },
                 { name: 'tax_rate', label: 'Tarif pajak (%)', type: 'number', step: '0.01', min: 0, max: 20, value: o.tax_rate, col: 1 },
                 { name: 'service_rate', label: 'Service charge dine-in (%)', type: 'number', step: '0.01', min: 0, max: 20, value: o.service_rate, col: 1 },

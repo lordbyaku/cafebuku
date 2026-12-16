@@ -37,6 +37,7 @@ const POS = {
             toast('Mode offline: memakai data tersimpan', 'info', 4000);
         }
         await this.loadLocalOrders();
+        await Catalog.load(); // katalog buku dari tablet (offline), lalu sinkron delta di latar belakang
         $('#screen-boot').classList.add('hidden');
         this.bindStatic();
         Pwa.init({ canApply: () => !this.currentDraftHasItems() && !Sync.pending && $('#pos-modal').classList.contains('hidden'), onUpdate: () => toast('Versi baru tersedia — diterapkan saat kasir senggang') });
@@ -44,6 +45,7 @@ const POS = {
         if (Printer.settings.driver === 'serial') Printer.reconnectSerial();
         this.connectRealtime();
         setInterval(() => { if (this.online) this.refreshBoot().catch(() => { }); }, 10 * 60000);
+        setInterval(() => { if (this.online) Catalog.sync().catch(() => { }); }, 2 * 60000); // stok & harga buku terbaru
         setInterval(() => this.renderHeader(), 30000);
 
         const s = Auth.staff;
@@ -73,6 +75,7 @@ const POS = {
         Sync.setOnline(true);
         await IDB.set('kv', 'bootstrap', b);
         this.applyBoot(b);
+        if (Catalog.ready) Catalog.sync().catch(() => { });
         await this.mergeServerOrders(b.open_orders);
         if (this.staff) this.renderAll();
         this.loadAttention();

@@ -25,7 +25,9 @@ const Receipt = {
             if (it.bundle && it.bundle.length) L.push({ t: 'text', s: '  ' + it.bundle.map(c => (c.qty > 1 ? c.qty + 'x ' : '') + c.name).join(', '), small: true });
             else if (it.mods && it.mods.length) L.push({ t: 'text', s: '  ' + it.mods.map(m => m.name).join(', '), small: true });
             if (it.note) L.push({ t: 'text', s: '  * ' + it.note, small: true });
+            if (it.dept === 'book' && it.list_price > it.price) L.push({ t: 'row', l: `  Harga normal ${nf(it.list_price)}`, r: 'hemat ' + nf((it.list_price - it.price) * it.qty), small: true });
             L.push({ t: 'row', l: `  ${it.qty} x ${nf(it.price)}`, r: nf(it.price * it.qty) });
+            if (it.returned_qty) L.push({ t: 'text', s: `  * diretur ${it.returned_qty}`, small: true });
             if (it.discount) L.push({ t: 'row', l: '  Diskon', r: '-' + nf(it.discount) });
         }
         const tt = o.totals || {};
@@ -33,7 +35,9 @@ const Receipt = {
         L.push({ t: 'row', l: 'Subtotal', r: nf(tt.subtotal) });
         if (tt.order_discount) L.push({ t: 'row', l: o.discount && o.discount.name ? o.discount.name : 'Diskon', r: '-' + nf(tt.order_discount) });
         if (tt.service) L.push({ t: 'row', l: `Service ${out.service_rate || ''}%`, r: nf(tt.service) });
-        if (tt.tax) L.push({ t: 'row', l: `${out.tax_label || 'Pajak'} ${out.tax_rate || ''}%${out.tax_inclusive ? ' (termasuk)' : ''}`, r: nf(tt.tax) });
+        const taxCafe = tt.tax_cafe ?? tt.tax;
+        if (taxCafe) L.push({ t: 'row', l: `${out.tax_label || 'Pajak'} ${out.tax_rate || ''}%${out.tax_inclusive ? ' (termasuk)' : ''}`, r: nf(taxCafe) });
+        if (tt.tax_book) L.push({ t: 'row', l: `${out.retail_tax_label || 'PPN'} ${out.retail_tax_rate || ''}%${out.tax_inclusive ? ' (termasuk)' : ''}`, r: nf(tt.tax_book) });
         if (o.rounding) L.push({ t: 'row', l: 'Pembulatan', r: nf(o.rounding) });
         L.push({ t: 'row', l: 'TOTAL', r: 'Rp ' + nf((tt.total || 0) + (o.rounding || 0)), bold: true, big: true });
         if (kind === 'receipt') {
@@ -41,6 +45,12 @@ const Receipt = {
             if (o.change) L.push({ t: 'row', l: 'Kembali', r: nf(o.change), bold: true });
             if (o.points_earned) L.push({ t: 'text', s: `Poin didapat: ${o.points_earned}` });
             if (o.status === 'refunded') L.push({ t: 'text', s: '*** REFUND ***', align: 'center', bold: true });
+            for (const r of o.returns || []) L.push({ t: 'row', l: `Retur ${r.id}`, r: '-' + nf(r.amount), small: true });
+            // Satu bill dua departemen: rincian untuk pembukuan terpisah
+            if (globalThis.Money && Money.split && o.items.some(i => i.dept === 'book') && o.items.some(i => i.dept !== 'book' && i.status !== 'void')) {
+                const sp = Money.split(o, tt);
+                L.push({ t: 'row', l: 'Rincian: Buku', r: nf(sp.book.total), small: true }, { t: 'row', l: '         Kafe', r: nf(sp.cafe.total), small: true });
+            }
         }
         L.push({ t: 'hr' });
         for (const f of String(out.receipt_footer || 'Terima kasih').split('\n').filter(Boolean)) L.push({ t: 'text', s: f, align: 'center' });
@@ -75,6 +85,7 @@ const Receipt = {
         L.push({ t: 'row', l: 'Transaksi', r: nf(sum.trx) });
         L.push({ t: 'row', l: 'Total penjualan', r: nf(sum.total) });
         for (const [m, v] of Object.entries(sum.by_method || {})) L.push({ t: 'row', l: '  ' + m, r: nf(v) });
+        if (sum.by_dept) for (const [k, l] of [['book', 'Buku'], ['cafe', 'Kafe']]) if (sum.by_dept[k] && sum.by_dept[k].trx) L.push({ t: 'row', l: `  Dept ${l} (${sum.by_dept[k].trx})`, r: nf(sum.by_dept[k].total) });
         L.push({ t: 'row', l: 'Diskon', r: nf(sum.discounts) });
         L.push({ t: 'row', l: 'Item void', r: nf(sum.void_items) });
         L.push({ t: 'hr' });
@@ -83,6 +94,7 @@ const Receipt = {
         L.push({ t: 'row', l: 'Kas masuk', r: nf(sum.cash_in) });
         L.push({ t: 'row', l: 'Kas keluar', r: '-' + nf(sum.cash_out) });
         if (sum.refund_cash) L.push({ t: 'row', l: 'Refund tunai', r: '-' + nf(sum.refund_cash) });
+        if (sum.return_cash) L.push({ t: 'row', l: `Retur tunai (${sum.returns || 0})`, r: '-' + nf(sum.return_cash) });
         L.push({ t: 'row', l: 'Kas seharusnya', r: nf(sum.expected_cash), bold: true });
         if (s.closing_cash !== null && s.closing_cash !== undefined) {
             L.push({ t: 'row', l: 'Kas aktual', r: nf(s.closing_cash), bold: true });
@@ -99,6 +111,8 @@ const Receipt = {
         L.push({ t: 'row', l: 'Penjualan kotor', r: nf(sum.gross) }, { t: 'row', l: 'Diskon', r: '-' + nf(sum.discount) });
         L.push({ t: 'row', l: 'Penjualan bersih', r: nf(sum.net) }, { t: 'row', l: 'Service', r: nf(sum.service) }, { t: 'row', l: 'Pajak', r: nf(sum.tax) });
         L.push({ t: 'row', l: 'TOTAL', r: nf(sum.total), bold: true });
+        for (const d of sum.by_dept || []) L.push({ t: 'row', l: `  ${d.dept === 'book' ? 'Buku' : 'Kafe'}`, r: nf(d.total) });
+        if (sum.returns && sum.returns.n) L.push({ t: 'row', l: `Retur barang (${sum.returns.n})`, r: '-' + nf(sum.returns.total) });
         if (sum.refund_trx) L.push({ t: 'row', l: `Refund (${sum.refund_trx})`, r: nf(sum.refund_total) });
         L.push({ t: 'hr' }, { t: 'text', s: 'Pembayaran', bold: true });
         for (const p of sum.by_payment || []) L.push({ t: 'row', l: `${p.name} (${p.count})`, r: nf(p.amount) });

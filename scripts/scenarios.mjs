@@ -44,7 +44,7 @@ function expectOk(r, msg = '') { if (!r.ok) throw new Error(`${msg} diharapkan O
  *  koneksi bisa putus sesaat (hanya di lingkungan uji) → tunggu server siap lagi. */
 async function localSql(sql) {
     const { execSync } = await import('node:child_process');
-    execSync(`npx wrangler d1 execute relapos-core --local --command "${sql}"`, { stdio: 'ignore' });
+    execSync(`npx wrangler d1 execute CORE --local --command "${sql}"`, { stdio: 'ignore' });
     for (let i = 0; ; i++) {
         try { await call('GET', '/health'); return; } catch (e) { if (i >= 9) throw e; await new Promise(r => setTimeout(r, 1000)); }
     }

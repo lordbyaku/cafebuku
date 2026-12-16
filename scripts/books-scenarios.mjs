@@ -331,7 +331,9 @@ await t('G3 shift: rekap per departemen & retur tunai mengurangi kas', async () 
 
 // ---------------------------------------------------------------- katalog besar: impor & sinkron tablet
 await t('H1 impor katalog (cek dulu, lalu simpan) + stok awal + sinkron delta tablet', async () => {
-    const rows = Array.from({ length: 300 }, (_, i) => ({ name: `Judul Uji ${i + 1}`, author: `Pengarang ${i % 7}`, publisher: `Penerbit ${i % 5}`, category: i % 2 ? 'Fiksi' : 'Sejarah', price: 50000 + i * 100, cost: 30000, stock: 3, shelf: 'R' + (i % 10) }));
+    // ISBN valid di setiap baris: pencocokan kode memakai daftar dua kali per kueri (batas 100 parameter SQLite)
+    const isbn = i => { const d = `9786238${String(10000 + i).padStart(5, '0')}`.split('').map(Number); const s = d.reduce((x, v, k) => x + v * (k % 2 ? 3 : 1), 0); return d.join('') + ((10 - s % 10) % 10); };
+    const rows = Array.from({ length: 300 }, (_, i) => ({ isbn: isbn(i), name: `Judul Uji ${i + 1}`, author: `Pengarang ${i % 7}`, publisher: `Penerbit ${i % 5}`, category: i % 2 ? 'Fiksi' : 'Sejarah', price: 50000 + i * 100, cost: 30000, stock: 3, shelf: 'R' + (i % 10) }));
     rows.push({ name: '', price: 1 }, { name: 'ISBN salah', isbn: '9780306406158', price: 1 });
     const dry = await ok('POST', '/t/products/import', { rows, outlet_id: o2.id, dry_run: true }, U);
     assert.equal(dry.errors.length, 2);
@@ -355,6 +357,13 @@ await t('H1 impor katalog (cek dulu, lalu simpan) + stok awal + sinkron delta ta
     assert.equal(again.create, 0);
     const after = await ok('GET', `/t/catalog?since=${since}`, null, K2);
     assert.ok(after.items.length >= 5, 'perubahan harga ikut tersinkron');
+    // baris tanpa kode (ATK tanpa barcode): impor ulang memperbarui produk yang sama, bukan membuat duplikat
+    const atk = [{ name: 'Pena Uji Tanpa Kode', price: 5000, cost: 3000, stock: 10, kind: 'atk' }];
+    assert.equal((await ok('POST', '/t/products/import', { rows: atk, outlet_id: o1.id }, U)).create, 1);
+    const re = await ok('POST', '/t/products/import', { rows: [{ ...atk[0], stock: 4 }], outlet_id: o2.id }, U);
+    assert.equal(re.create, 0, 'tidak membuat duplikat');
+    assert.equal(re.update, 1);
+    assert.equal((await ok('GET', '/t/products?q=Pena%20Uji%20Tanpa%20Kode', null, U)).items.length, 1);
 });
 await t('H2 promo penerbit: harga diskon & harga coret dari server', async () => {
     await ok('POST', '/t/price-rules', { name: 'Senja Fest', scope: 'publisher', target: 'Penerbit Senja', pct: 20 }, U);

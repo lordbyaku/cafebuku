@@ -11,10 +11,10 @@ const { Retail, Money, OrderOps } = globalThis;
 const OpError = (code, msg) => new OrderOps.OpError(code, msg);
 const now = () => Date.now();
 
-/** Pecah daftar id per 90 (batas parameter SQLite Durable Object = 100). */
-export function chunked(ids, fn) {
+/** Pecah daftar id per `size` (batas parameter SQLite Durable Object = 100; kueri yang memakai daftar dua kali → 45). */
+export function chunked(ids, fn, size = 90) {
     const out = [];
-    for (let i = 0; i < ids.length; i += 90) out.push(...fn(ids.slice(i, i + 90)));
+    for (let i = 0; i < ids.length; i += size) out.push(...fn(ids.slice(i, i + size)));
     return out;
 }
 export const inList = n => Array(n).fill('?').join(',');

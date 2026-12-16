@@ -78,7 +78,7 @@ function channelOf(t, code) {
 }
 
 /** Hitung ulang harga item dari data master (server sebagai acuan). */
-function priceItems(t, outlet, order, items, offline, a) {
+function priceItems(t, outlet, order, items, offline, a, at) {
     const ch = channelOf(t, order.channel);
     const ids = [...new Set(items.map(i => Number(i.menu_id)).filter(Boolean))];
     const menus = ids.length ? Object.fromEntries(t.db.all(`SELECT * FROM menus WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).map(m => [m.id, parseJson(m, ['modifier_group_ids', 'bundle'])])) : {};
@@ -86,7 +86,8 @@ function priceItems(t, outlet, order, items, offline, a) {
     const groups = Object.fromEntries(t.db.all('SELECT * FROM modifier_groups').map(g => [g.id, parseJson(g, ['options'])]));
     const om = ids.length ? Object.fromEntries(t.db.all(`SELECT * FROM outlet_menus WHERE outlet_id = ? AND menu_id IN (${ids.map(() => '?').join(',')})`, outlet.id, ...ids).map(r => [r.menu_id, r])) : {};
     const cp = Object.fromEntries(t.db.all('SELECT menu_id, price FROM channel_prices WHERE channel = ?', ch.code).map(r => [r.menu_id, r.price]));
-    const today = businessDate(now(), outlet.tz_offset_min, outlet.day_cutoff_hour);
+    // promo buku berlaku menurut tanggal transaksi (offline: saat dicatat di tablet)
+    const today = businessDate(offline && at ? Math.min(Number(at), now()) : now(), outlet.tz_offset_min, outlet.day_cutoff_hour);
     let bundles = null; // Paket Promo yang berlaku di outlet ini (dihitung sekali bila ada item paket)
     const bundleCtx = () => bundles ||= new Map(menuData(t, outlet.id).menus.filter(x => x.bundle).map(x => [x.id, x]));
     const rctx = items.some(i => i.product_id) ? retailCtx(t, outlet, items) : null;
@@ -539,7 +540,7 @@ function applyOrderOp(t, a, op, approval, events) {
         }
         case 'order.add_items':
             if (!order) throw OpError('order_not_found', 'Order tidak ditemukan');
-            payload.items = priceItems(t, outlet, order, payload.items || [], !!op.offline, a);
+            payload.items = priceItems(t, outlet, order, payload.items || [], !!op.offline, a, op.at);
             break;
         case 'order.set':
             if (!order) throw OpError('order_not_found', 'Order tidak ditemukan');
@@ -961,6 +962,17 @@ export function registerOrders(router) {
             ? t.db.all("SELECT data FROM orders WHERE outlet_id = ? AND status = 'open' ORDER BY opened_at", outlet)
             : t.db.all('SELECT data FROM orders WHERE outlet_id = ? AND business_date = ? ORDER BY updated_at DESC LIMIT 300', outlet, url.searchParams.get('date') || '');
         return { items: rows.map(r => JSON.parse(r.data)) };
+    });
+
+    // Cari order lunas berdasarkan nomor (retur/tukar barang dari kasir, bisa hari lain)
+    router.on('GET', '/order-lookup', (t, req, a, p, url) => {
+        const outlet = Number(url.searchParams.get('outlet') || a.outlet_id);
+        requireOutlet(a, outlet);
+        const no = String(url.searchParams.get('no') || '').trim().toUpperCase().slice(0, 40);
+        if (!no) throw bad('Isi nomor order');
+        const row = t.db.one("SELECT data FROM orders WHERE outlet_id = ? AND upper(order_no) = ? AND status IN ('paid','refunded') ORDER BY closed_at DESC LIMIT 1", outlet, no);
+        if (!row) throw notFound(`Order ${no} tidak ditemukan di outlet ini`);
+        return { order: JSON.parse(row.data) };
     });
 
     router.on('GET', '/orders/:id', (t, req, a, p) => {

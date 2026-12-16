@@ -57,7 +57,7 @@ const file = join(dir, 'superadmin.sql');
 writeFileSync(file, sql, { mode: 0o600 });
 let res;
 try {
-    res = spawnSync(process.execPath, [join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js'), 'd1', 'execute', 'relapos-core', local ? '--local' : '--remote', '--file', file, '--yes'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
+    res = spawnSync(process.execPath, [join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js'), 'd1', 'execute', 'CORE', local ? '--local' : '--remote', '--file', file, '--yes'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
 } finally {
     try { unlinkSync(file); } catch { }
 }

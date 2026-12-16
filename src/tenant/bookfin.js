@@ -1,6 +1,6 @@
 // Toko Buku — keuangan terpisah per departemen: konsinyasi (ledger & settlement), biaya operasional, laba-rugi per departemen,
 // laporan ritel (terlaris per judul/penerbit/pengarang/kategori, nilai persediaan, stok lambat, saran pemesanan ulang, konflik stok).
-import { bad, notFound, readJson, json } from '../lib/http.js';
+import { bad, notFound, readJson, json, forbidden } from '../lib/http.js';
 import { addDays, businessDate } from '../lib/time.js';
 import { requirePerm, requireOutlet, scopeOutlets, actorName } from './base.js';
 import { getOutlet, audit, settings } from './master.js';
@@ -14,6 +14,8 @@ const DEPTS = ['book', 'cafe', 'shared'];
 const DEPT_COLS = ['trx', 'qty', 'gross', 'discount', 'net', 'service', 'tax', 'rounding', 'total', 'cost', 'consign_sales', 'consign_share', 'refund_total'];
 const deptSum = DEPT_COLS.map(c => `COALESCE(SUM(${c}),0) AS ${c}`).join(', ');
 const zero = () => Object.fromEntries(DEPT_COLS.map(c => [c, 0]));
+/** Settlement konsinyasi menggabungkan penjualan semua cabang → hanya untuk pengguna dengan akses semua outlet. */
+const requireAllOutlets = a => { if (scopeOutlets(a) !== null) throw forbidden('Settlement konsinyasi hanya untuk pemilik / pengguna dengan akses semua outlet'); };
 const scopeSql = (a, col = 'outlet_id') => { const s = scopeOutlets(a); return s ? ` AND ${col} IN (${s.join(',') || 0})` : ''; };
 
 /** Ringkasan penjualan per departemen untuk rentang & outlet. */
@@ -145,6 +147,7 @@ export function registerBookFinance(router) {
         const o = getOutlet(t, outlet);
         const days = Math.min(180, Math.max(7, Number(url.searchParams.get('days') || 30)));
         const cover = Math.min(120, Math.max(7, Number(url.searchParams.get('cover') || 21)));
+        const sup = Number(url.searchParams.get('supplier') || 0); // hanya judul yang dipasok supplier ini (untuk isi PO)
         const today = businessDate(now(), o.tz_offset_min, o.day_cutoff_hour);
         const from = addDays(today, -days + 1);
         const sold = new Map(t.db.all("SELECT product_id, SUM(qty) AS qty FROM sales_items_daily WHERE outlet_id = ? AND dept = 'book' AND business_date BETWEEN ? AND ? AND product_id IS NOT NULL GROUP BY product_id", outlet, from, today).map(x => [x.product_id, x.qty]));
@@ -154,7 +157,7 @@ export function registerBookFinance(router) {
         }
         const rows = t.db.all(`SELECT p.id, p.name, p.author, p.publisher, p.barcode, p.ownership, p.cost, p.supplier_id, sp.name AS supplier, COALESCE(s.qty, 0) AS qty, COALESCE(s.min_stock, p.min_stock) AS min
             FROM products p LEFT JOIN product_stock s ON s.product_id = p.id AND s.outlet_id = ? LEFT JOIN suppliers sp ON sp.id = p.supplier_id
-            WHERE p.is_active = 1 AND (COALESCE(s.qty, 0) <= COALESCE(s.min_stock, p.min_stock) OR p.id IN (SELECT product_id FROM sales_items_daily WHERE outlet_id = ? AND business_date >= ? AND product_id IS NOT NULL))`, outlet, outlet, from);
+            WHERE p.is_active = 1${sup ? ' AND p.supplier_id = ?' : ''} AND ((s.product_id IS NOT NULL AND s.qty <= COALESCE(s.min_stock, p.min_stock)) OR p.id IN (SELECT product_id FROM sales_items_daily WHERE outlet_id = ? AND business_date >= ? AND product_id IS NOT NULL))`, outlet, ...(sup ? [sup] : []), outlet, from);
         const out = [];
         for (const r of rows) {
             const s = sold.get(r.id) || 0;
@@ -209,12 +212,14 @@ export function registerBookFinance(router) {
 
     router.on('GET', '/consign/settlements', (t, req, a, p, url) => {
         requirePerm(a, 'reports');
+        requireAllOutlets(a);
         const sup = Number(url.searchParams.get('supplier') || 0);
         return { items: t.db.all(`SELECT c.*, s.name AS supplier FROM consign_settlements c JOIN suppliers s ON s.id = c.supplier_id ${sup ? 'WHERE c.supplier_id = ?' : ''} ORDER BY c.created_at DESC LIMIT 200`, ...(sup ? [sup] : [])) };
     });
 
     router.on('GET', '/consign/settlements/:id', (t, req, a, p) => {
         requirePerm(a, 'reports');
+        requireAllOutlets(a);
         const c = t.db.one('SELECT c.*, s.name AS supplier, s.bank, s.phone FROM consign_settlements c JOIN suppliers s ON s.id = c.supplier_id WHERE c.id = ?', p.id);
         if (!c) throw notFound('Settlement tidak ditemukan');
         const lines = t.db.all(`SELECT p.id, p.name, p.barcode, l.scheme, l.scheme_value, SUM(l.qty) AS qty, SUM(l.gross) AS gross, SUM(l.net) AS net, SUM(l.supplier_share) AS supplier_share, SUM(l.store_commission) AS store_commission
@@ -225,6 +230,7 @@ export function registerBookFinance(router) {
     // Buat settlement (draf) untuk supplier: semua baris pending sampai tanggal 'to'
     router.on('POST', '/consign/settlements', async (t, req, a) => {
         requirePerm(a, 'reports');
+        requireAllOutlets(a);
         requirePerm(a, 'inventory');
         const b = await readJson(req);
         const sup = t.db.one('SELECT * FROM suppliers WHERE id = ?', Number(b.supplier_id));
@@ -254,6 +260,7 @@ export function registerBookFinance(router) {
 
     router.on('POST', '/consign/settlements/:id/pay', async (t, req, a, p) => {
         requirePerm(a, 'inventory');
+        requireAllOutlets(a);
         const c = t.db.one('SELECT * FROM consign_settlements WHERE id = ?', p.id);
         if (!c) throw notFound('Settlement tidak ditemukan');
         if (c.status !== 'draft') throw bad('Settlement ini sudah dibayar/dibatalkan');
@@ -268,6 +275,7 @@ export function registerBookFinance(router) {
 
     router.on('POST', '/consign/settlements/:id/cancel', (t, req, a, p) => {
         requirePerm(a, 'inventory');
+        requireAllOutlets(a);
         const c = t.db.one('SELECT * FROM consign_settlements WHERE id = ?', p.id);
         if (!c) throw notFound('Settlement tidak ditemukan');
         if (c.status !== 'draft') throw bad('Hanya draf yang bisa dibatalkan');

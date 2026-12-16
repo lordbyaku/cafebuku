@@ -2,6 +2,7 @@
 const OrderView = {
     cat: 'all',
     q: '',
+    mode: null,             // 'book' (katalog toko buku) | 'cafe' (menu kafe)
     draft: { channel: 'dine_in', table_id: null, guests: 2, customer_name: '', customer_id: null },
 
     get order() { return POS.currentId ? POS.orders.get(POS.currentId) : null; },
@@ -16,7 +17,9 @@ const OrderView = {
     /** Mulai order baru (dari kasir atau dari meja) */
     newOrder(opts = {}) {
         POS.currentId = null;
-        const def = POS.boot.channels.find(c => c.code === 'dine_in') ? 'dine_in' : POS.boot.channels[0].code;
+        // Outlet khusus buku: tanpa makan di tempat
+        const pref = POS.outlet.has_cafe ? 'dine_in' : 'take_away';
+        const def = POS.boot.channels.find(c => c.code === pref) ? pref : POS.boot.channels[0].code;
         this.draft = { channel: opts.channel || def, table_id: opts.table_id || null, guests: opts.guests || (opts.table_id ? 2 : 1), customer_name: '', customer_id: null };
         POS.setView('order');
     },
@@ -49,15 +52,26 @@ const OrderView = {
                 <aside id="ov-cats" class="w-24 bg-white border-r border-stone-200 overflow-y-auto no-scrollbar py-2 flex flex-col gap-1 shrink-0"></aside>
                 <main class="flex-1 flex flex-col min-w-0">
                     <div class="p-3 flex gap-2">
-                        <div class="relative flex-1"><i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"></i><input id="ov-q" placeholder="Cari menu / SKU…" class="input pl-9"></div>
+                        <div class="relative flex-1"><i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"></i><input id="ov-q" placeholder="Cari menu / SKU…" class="input pl-9" autocomplete="off"></div>
                         <button id="ov-custom" class="btn-outline"><i class="fas fa-pen"></i><span class="hidden lg:inline">Custom</span></button>
                     </div>
+                    <div id="ov-sync" class="hidden px-3 -mt-1 mb-2 text-xs text-stone-500"></div>
                     <div id="ov-grid" class="flex-1 overflow-y-auto thin-scroll px-3 pb-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 content-start"></div>
                 </main>
                 <section id="ov-cart" class="w-[360px] xl:w-[400px] bg-white border-l border-stone-200 flex flex-col shrink-0"></section>`;
             $('#ov-q').oninput = e => { this.q = e.target.value.toLowerCase(); this.renderGrid(); };
+            // Enter di kolom cari: kode barcode/ISBN yang cocok langsung masuk keranjang (pemindai diarahkan ke kolom ini juga bisa)
+            $('#ov-q').onkeydown = e => {
+                if (e.key !== 'Enter') return;
+                const v = e.target.value.trim();
+                if (v && this.scan(v, true)) { e.target.value = ''; this.q = ''; this.renderGrid(); }
+            };
             $('#ov-custom').onclick = () => this.customItem();
+            Catalog.bindScanner();
         }
+        if (!this.mode || (this.mode === 'book' && !POS.outlet.has_books) || (this.mode === 'cafe' && !POS.outlet.has_cafe)) this.mode = POS.outlet.has_books ? 'book' : 'cafe';
+        $('#ov-q').placeholder = this.mode === 'book' ? 'Cari judul, pengarang, penerbit — atau scan barcode/ISBN' : 'Cari menu / SKU…';
+        $('#ov-custom').classList.toggle('hidden', this.mode === 'book');
         this.renderCats();
         this.renderGrid();
         this.renderCart();
@@ -70,14 +84,88 @@ const OrderView = {
     },
 
     renderCats() {
-        const paket = this.menus().some(m => m.bundle) ? [{ id: Bundle.CATEGORY_ID, name: 'Paket Promo', color: '#f97316' }] : [];
-        const cats = [{ id: 'all', name: 'Semua', color: '#78716c' }, ...paket, ...POS.boot.categories];
-        $('#ov-cats').innerHTML = cats.map(c => `<button data-c="${c.id}" class="mx-2 py-3 px-1 rounded-xl text-[11px] font-semibold leading-tight ${String(this.cat) === String(c.id) ? 'text-white' : 'text-stone-600 hover:bg-stone-100'}" style="${String(this.cat) === String(c.id) ? `background:${esc(c.color || '#f97316')}` : ''}">
+        const both = POS.outlet.has_books && POS.outlet.has_cafe;
+        const modes = both ? `<div class="mx-2 mb-1 grid gap-1">${[['book', 'fa-book', 'Buku'], ['cafe', 'fa-mug-hot', 'Kafe']].map(([k, ic, l]) => `<button data-mode="${k}" class="py-2 rounded-xl text-[11px] font-bold ${this.mode === k ? 'bg-stone-800 text-white' : 'bg-stone-100 text-stone-600'}"><i class="fas ${ic} block text-base mb-0.5"></i>${l}</button>`).join('')}</div><div class="mx-3 border-t border-stone-200 mb-1"></div>` : '';
+        let cats;
+        if (this.mode === 'book') cats = [{ id: 'all', name: 'Semua', color: '#78716c' }, ...(POS.boot.product_categories || [])];
+        else {
+            const paket = this.menus().some(m => m.bundle) ? [{ id: Bundle.CATEGORY_ID, name: 'Paket Promo', color: '#f97316' }] : [];
+            cats = [{ id: 'all', name: 'Semua', color: '#78716c' }, ...paket, ...POS.boot.categories];
+        }
+        $('#ov-cats').innerHTML = modes + cats.map(c => `<button data-c="${c.id}" class="mx-2 py-3 px-1 rounded-xl text-[11px] font-semibold leading-tight ${String(this.cat) === String(c.id) ? 'text-white' : 'text-stone-600 hover:bg-stone-100'}" style="${String(this.cat) === String(c.id) ? `background:${esc(c.color || '#f97316')}` : ''}">
             <span class="block w-3 h-3 rounded-full mx-auto mb-1" style="background:${esc(c.color || '#a8a29e')}"></span>${esc(c.name)}</button>`).join('');
         $$('#ov-cats [data-c]').forEach(b => b.onclick = () => { this.cat = b.dataset.c; this.renderCats(); this.renderGrid(); });
+        $$('#ov-cats [data-mode]').forEach(b => b.onclick = () => { this.mode = b.dataset.mode; this.cat = 'all'; this.q = ''; $('#ov-q').value = ''; this.render(); });
+    },
+
+    // ---------------------------------------------------------------- toko buku
+    renderBooks() {
+        const sync = $('#ov-sync');
+        const empty = !Catalog.items.length;
+        sync.classList.toggle('hidden', !(Catalog.syncing || empty));
+        sync.innerHTML = Catalog.syncing ? '<i class="fas fa-rotate fa-spin mr-1"></i>Mengunduh katalog ke tablet…' : empty ? `Katalog belum tersedia di tablet. ${POS.online ? '<button id="ov-resync" class="text-brand-600 font-semibold">Unduh sekarang</button>' : 'Sambungkan internet untuk mengunduh.'}` : '';
+        const rs = $('#ov-resync'); if (rs) rs.onclick = () => Catalog.sync().then(() => this.renderGrid()).catch(errorDialog);
+        const list = Catalog.search(this.q, this.cat === 'all' ? null : this.cat, 80);
+        const tid = POS.boot.tenant.id;
+        const o = this.order;
+        $('#ov-grid').innerHTML = list.map(p => {
+            const pr = Catalog.price(p);
+            const have = p.q - Catalog.inOrder(o, p.id);
+            const cat = (POS.boot.product_categories || []).find(c => c.id === p.c) || {};
+            const img = p.img ? `<img src="${mediaSrc(POS.boot.media_url, tid, p.img)}" class="w-full h-full object-cover" loading="lazy" onerror="this.remove()">` : `<span class="text-2xl font-extrabold text-white/90 px-2 text-center leading-none">${esc(p.n.slice(0, 2).toUpperCase())}</span>`;
+            return `<button data-p="${p.id}" class="menu-tile relative bg-white rounded-2xl p-2 text-left border border-stone-200 hover:border-brand-500 transition ${have <= 0 ? 'opacity-60' : ''}">
+                <div class="rounded-xl h-20 grid place-items-center overflow-hidden" style="background:${esc(cat.color || '#a8a29e')}">${img}</div>
+                <div class="mt-2 text-sm font-semibold leading-tight line-clamp-2 h-9">${esc(p.n)}</div>
+                <div class="text-[11px] text-stone-500 truncate">${esc(p.a || p.pb || (p.kd === 'merch' ? 'Alat tulis / non-buku' : ''))}</div>
+                <div class="flex items-end justify-between mt-1 gap-1"><span>${pr.list_price ? `<s class="block text-[10px] text-stone-400 leading-none">${rp(pr.list_price)}</s>` : ''}<span class="text-brand-600 font-bold text-sm">${rp(pr.price)}</span></span>
+                    <span class="text-[10px] font-bold ${have > 0 ? 'text-emerald-600' : 'text-red-500'}">${have > 0 ? 'Stok ' + have : 'Habis'}</span></div>
+                ${pr.rule ? `<span class="absolute top-3 left-3 badge bg-red-500 text-white">-${pr.rule.pct}%</span>` : ''}
+                <span data-av="${p.id}" class="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/90 grid place-items-center text-stone-500 text-xs" title="Stok cabang lain"><i class="fas fa-store"></i></span></button>`;
+        }).join('') || `<div class="col-span-full text-center text-stone-400 py-16">${this.q ? 'Judul tidak ditemukan. Coba kata lain atau scan barcode.' : empty ? '' : 'Pilih kategori atau ketik judul/pengarang'}</div>`;
+        $$('#ov-grid [data-p]').forEach(b => b.onclick = e => {
+            const p = Catalog.byId.get(Number(b.dataset.p));
+            if (e.target.closest('[data-av]')) return Catalog.availability(p);
+            this.pickProduct(p);
+        });
+    },
+
+    /** Kode dari pemindai/kolom cari. true bila dikenali. */
+    scan(code, fromInput) {
+        const p = Catalog.enabled ? Catalog.find(code) : null;
+        if (p) { this.pickProduct(p); return true; }
+        const c = String(code).trim().toLowerCase();
+        const m = POS.outlet.has_cafe ? POS.boot.menus.find(x => x.sku && String(x.sku).toLowerCase() === c) : null;
+        if (m) { this.pick(m); return true; }
+        if (!fromInput || /^[0-9X-]{8,}$/i.test(code)) toast(`Kode ${code} tidak dikenal di katalog`, 'error');
+        return false;
+    },
+
+    async pickProduct(p) {
+        if (!this.canEdit()) return;
+        if (!p.on) return toast(`${p.n} sudah tidak aktif di katalog`, 'error');
+        const have = p.q - Catalog.inOrder(this.order, p.id);
+        if (have <= 0 && !(POS.boot.settings || {}).allow_negative_stock) {
+            if (POS.online) {
+                const r = await SwalBase.fire({ icon: 'warning', title: 'Stok habis di outlet ini', html: `<b>${esc(p.n)}</b><br>Stok tercatat ${Math.max(0, p.q)}. Bila barang ada di rak, minta manajer menyesuaikan stok (opname).`, showCancelButton: true, confirmButtonText: '<i class="fas fa-store mr-1"></i>Cek cabang lain', cancelButtonText: 'Tutup' });
+                if (r.isConfirmed) Catalog.availability(p);
+                return;
+            }
+            const r = await SwalBase.fire({ icon: 'warning', title: 'Stok tercatat habis', html: `Tablet sedang offline. Tetap jual <b>${esc(p.n)}</b>? Transaksi akan ditandai <b>konflik stok</b> untuk dicek manajer.`, showCancelButton: true, confirmButtonText: 'Tetap jual', cancelButtonText: 'Batal' });
+            if (!r.isConfirmed) return;
+        }
+        try {
+            const o = await this.ensureOrder();
+            const pr = Catalog.price(p);
+            const same = o.items.find(i => i.status === 'new' && i.product_id === p.id && !i.discount);
+            if (same) await POS.exec('order.update_item', o.id, { item_id: same.id, qty: same.qty + 1 });
+            else await POS.exec('order.add_items', o.id, { items: [{ id: uuid(), product_id: p.id, barcode: p.b || p.i || '', name: p.n, dept: 'book', station: 'Ritel', base_price: pr.price, price: pr.price, list_price: pr.list_price, mods: [], qty: 1, note: '', taxable: !!p.tx }] });
+            beepOk();
+        } catch (e) { errorDialog(e); }
     },
 
     renderGrid() {
+        if (this.mode === 'book') return this.renderBooks();
+        $('#ov-sync').classList.add('hidden');
         const tid = POS.boot.tenant.id;
         const list = this.menus().filter(m => (this.cat === 'all' || String(m.category_id) === String(this.cat)) && (!this.q || m.name.toLowerCase().includes(this.q) || String(m.sku || '').toLowerCase().includes(this.q)));
         $('#ov-grid').innerHTML = list.map(m => {
@@ -192,7 +280,9 @@ const OrderView = {
         const items = o ? o.items : [];
         const t = o ? o.totals || Money.calc(o, POS.outlet) : Money.calc({ type: ch.type, items: [] }, POS.outlet);
         const locked = o && o.items.some(i => i.status !== 'void');
-        const statusTag = i => i.status === 'sent' ? `<span class="text-emerald-600"><i class="fas fa-check-double mr-1"></i>Terkirim ${esc(i.station || '')}</span>` : i.status === 'held' ? '<span class="text-sky-600"><i class="fas fa-pause mr-1"></i>Ditahan</span>' : i.status === 'void' ? `<span class="text-red-500">Void: ${esc(i.void_reason || '')}</span>` : '<span class="text-brand-600"><i class="fas fa-circle text-[6px] mr-1 align-middle"></i>Baru</span>';
+        const sp = o && o.items.length ? Money.split(o, t) : null;
+        const kitchen = POS.outlet.has_cafe && o && o.items.some(i => i.dept !== 'book' && i.status !== 'void');
+        const statusTag = i => i.dept === 'book' ? (i.status === 'void' ? `<span class="text-red-500">Void: ${esc(i.void_reason || '')}</span>` : '<span class="text-sky-600"><i class="fas fa-book mr-1"></i>Toko buku</span>') : i.status === 'sent' ? `<span class="text-emerald-600"><i class="fas fa-check-double mr-1"></i>Terkirim ${esc(i.station || '')}</span>` : i.status === 'held' ? '<span class="text-sky-600"><i class="fas fa-pause mr-1"></i>Ditahan</span>' : i.status === 'void' ? `<span class="text-red-500">Void: ${esc(i.void_reason || '')}</span>` : '<span class="text-brand-600"><i class="fas fa-circle text-[6px] mr-1 align-middle"></i>Baru</span>';
         $('#ov-cart').innerHTML = `
             <div class="p-3 border-b border-stone-200 space-y-2">
                 <div class="flex gap-1 overflow-x-auto no-scrollbar bg-stone-100 p-1 rounded-xl text-xs font-semibold">${POS.boot.channels.map(c => `<button data-ch="${c.code}" ${locked && c.code !== ch.code ? 'disabled' : ''} class="flex-1 whitespace-nowrap px-2 py-1.5 rounded-lg ${c.code === ch.code ? 'bg-white shadow-sm text-brand-600' : 'text-stone-500 disabled:opacity-40'}">${esc(c.name)}</button>`).join('')}</div>
@@ -210,7 +300,8 @@ const OrderView = {
             <div id="ct-items" class="flex-1 overflow-y-auto thin-scroll px-3 py-2 space-y-2">
                 ${items.length ? items.map(i => `<div data-i="${esc(i.id)}" class="rounded-xl border p-2.5 cursor-pointer ${i.status === 'void' ? 'border-stone-100 bg-stone-50 opacity-60' : i.status === 'sent' ? 'border-stone-200 bg-stone-50' : 'border-brand-100 bg-brand-50/40'}">
                     <div class="flex gap-2"><div class="flex-1 min-w-0">
-                        <div class="font-semibold text-sm ${i.status === 'void' ? 'line-through' : ''}">${i.qty}× ${esc(i.name)}</div>
+                        <div class="font-semibold text-sm ${i.status === 'void' ? 'line-through' : ''}">${i.dept === 'book' ? '<i class="fas fa-book text-sky-500 text-[11px] mr-1"></i>' : ''}${i.qty}× ${esc(i.name)}</div>
+                        ${i.dept === 'book' && i.list_price > i.price ? `<div class="text-[11px] text-stone-500"><s>${rp(i.list_price)}</s> → ${rp(i.price)}${i.promo ? ' · ' + esc(i.promo) : ''}</div>` : ''}
                         ${i.bundle ? `<div class="text-xs text-stone-500"><i class="fas fa-box-open mr-1 text-brand-500"></i>${esc(Bundle.summary(i.bundle))}</div>` : i.mods.length ? `<div class="text-xs text-stone-500">${esc(i.mods.map(x => x.name).join(', '))}</div>` : ''}
                         ${i.note ? `<div class="text-xs text-amber-700"><i class="fas fa-note-sticky mr-1"></i>${esc(i.note)}</div>` : ''}
                         <div class="text-[10px] mt-1 font-semibold">${statusTag(i)}</div></div>
@@ -222,12 +313,14 @@ const OrderView = {
                 <div class="flex justify-between"><span class="text-stone-500">Subtotal</span><span>${rp(t.subtotal)}</span></div>
                 <div class="flex justify-between"><button id="ct-disc" class="text-brand-600 font-medium" ${o ? '' : 'disabled'}><i class="fas fa-tag mr-1"></i>${o && o.discount ? esc(o.discount.name) : 'Diskon'}</button><span class="text-red-500">${t.order_discount ? '-' + rp(t.order_discount) : rp(0)}</span></div>
                 ${t.service ? `<div class="flex justify-between"><span class="text-stone-500">Service ${POS.outlet.service_rate}%</span><span>${rp(t.service)}</span></div>` : ''}
-                ${t.tax ? `<div class="flex justify-between"><span class="text-stone-500">${esc(POS.outlet.tax_label)} ${POS.outlet.tax_rate}%${POS.outlet.tax_inclusive ? ' (termasuk)' : ''}</span><span>${rp(t.tax)}</span></div>` : ''}
+                ${(t.tax_cafe ?? t.tax) ? `<div class="flex justify-between"><span class="text-stone-500">${esc(POS.outlet.tax_label)} ${POS.outlet.tax_rate}%${POS.outlet.tax_inclusive ? ' (termasuk)' : ''}${t.tax_book ? ' · kafe' : ''}</span><span>${rp(t.tax_cafe ?? t.tax)}</span></div>` : ''}
+                ${t.tax_book ? `<div class="flex justify-between"><span class="text-stone-500">${esc(POS.outlet.retail_tax_label || 'PPN')} ${POS.outlet.retail_tax_rate}%${POS.outlet.tax_inclusive ? ' (termasuk)' : ''} · ritel</span><span>${rp(t.tax_book)}</span></div>` : ''}
+                ${o && sp && sp.book.items && sp.cafe.items ? `<div class="flex justify-between text-xs text-stone-500 pt-1"><span><i class="fas fa-book text-sky-500 mr-1"></i>Buku ${rp(sp.book.total)}</span><span><i class="fas fa-mug-hot text-amber-600 mr-1"></i>Kafe ${rp(sp.cafe.total)}</span></div>` : ''}
                 <div class="flex justify-between text-lg font-extrabold pt-1"><span>Total</span><span>${rp(t.total)}</span></div>
                 <div class="grid grid-cols-5 gap-2 pt-2">
-                    <button id="ct-send" class="col-span-2 btn border-2 border-brand-500 text-brand-600 py-3" ${o && o.items.some(i => i.status === 'new') ? '' : 'disabled'}><i class="fas fa-paper-plane"></i>Kirim</button>
-                    ${POS.can('pay') ? `<button id="ct-pay" class="col-span-3 btn-primary py-3" ${o && o.items.some(i => i.status !== 'void') ? '' : 'disabled'}><i class="fas fa-wallet"></i>Bayar ${rp(t.total)}</button>`
-                : `<button id="ct-save" class="col-span-3 btn-light py-3" ${o ? '' : 'disabled'}><i class="fas fa-check"></i>Selesai</button>`}
+                    <button id="ct-send" class="col-span-2 btn border-2 border-brand-500 text-brand-600 py-3 ${kitchen ? '' : 'hidden'}" ${o && o.items.some(i => i.status === 'new' && i.dept !== 'book') ? '' : 'disabled'}><i class="fas fa-paper-plane"></i>Kirim</button>
+                    ${POS.can('pay') ? `<button id="ct-pay" class="${kitchen ? 'col-span-3' : ''} btn-primary py-3" style="${kitchen ? '' : 'grid-column:1/-1'}" ${o && o.items.some(i => i.status !== 'void') ? '' : 'disabled'}><i class="fas fa-wallet"></i>Bayar ${rp(t.total)}</button>`
+                : `<button id="ct-save" class="${kitchen ? 'col-span-3' : ''} btn-light py-3" style="${kitchen ? '' : 'grid-column:1/-1'}" ${o ? '' : 'disabled'}><i class="fas fa-check"></i>Selesai</button>`}
                 </div>
             </div>`;
         this.bindCart();
@@ -266,6 +359,8 @@ const OrderView = {
         try {
             await POS.exec('order.send', o.id, {}, { onSent: (next, ids) => sentItems.push(...next.items.filter(i => ids.includes(i.id))) });
         } catch (e) { return errorDialog(e); }
+        const kitchenItems = sentItems.filter(i => i.dept !== 'book'); // buku tidak ke dapur/bar
+        sentItems.length = 0; sentItems.push(...kitchenItems);
         if (Printer.settings.kitchen === 'own' && sentItems.length) {
             const cur = POS.orders.get(o.id) || o;
             const byStation = {};
@@ -274,7 +369,7 @@ const OrderView = {
                 Printer.print({ label: 'Dapur', lines: Receipt.kitchen({ station, label: cur.table_name ? 'Meja ' + cur.table_name : cur.order_no + (cur.customer_name ? ' · ' + cur.customer_name : ''), ticket_no: cur.order_no, created_at: Date.now(), items: list.map(i => ({ name: i.name, qty: i.qty, mods: i.mods, note: i.note })) }) }).catch(() => { });
             }
         }
-        if (!silent) toast(`Terkirim ke ${[...new Set(Bundle.kitchenLines(sentItems).map(i => i.station || 'Dapur'))].join(', ')} · ${sentItems.length} item`, 'success');
+        if (!silent && sentItems.length) toast(`Terkirim ke ${[...new Set(Bundle.kitchenLines(sentItems).map(i => i.station || 'Dapur'))].join(', ')} · ${sentItems.length} item`, 'success');
     },
 
     itemDialog(o, it) {
@@ -282,7 +377,7 @@ const OrderView = {
         const isNew = it.status === 'new' || it.status === 'held';
         POS.modal({
             title: `${it.qty}× ${esc(it.name)}`,
-            body: `<div class="text-sm text-stone-500 mb-3">${esc(it.mods.map(m => m.name).join(', ') || 'Tanpa modifier')} · ${rp(it.price)} / porsi</div>
+            body: `<div class="text-sm text-stone-500 mb-3">${it.dept === 'book' ? esc(it.barcode || 'Toko buku') : esc(it.mods.map(m => m.name).join(', ') || 'Tanpa modifier')} · ${rp(it.price)} / ${it.dept === 'book' ? 'pcs' : 'porsi'}</div>
                 ${isNew ? `<label class="label">Catatan</label><input id="it-note" class="input mb-3" value="${esc(it.note)}" placeholder="mis. tanpa es, dipisah">
                 <div class="grid grid-cols-2 gap-2"><button id="it-hold" class="btn-light"><i class="fas ${it.status === 'held' ? 'fa-play' : 'fa-pause'}"></i>${it.status === 'held' ? 'Lepas tahan' : 'Tahan (kirim nanti)'}</button><button id="it-disc" class="btn-light"><i class="fas fa-tag"></i>Diskon item</button></div>`
                 : `<div class="p-3 rounded-xl bg-stone-50 text-sm"><i class="fas fa-check-double text-emerald-600 mr-1"></i>Sudah dikirim ke ${esc(it.station)} ${fmtTime(it.sent_at)}. Perubahan harus melalui <b>void</b>.</div>`}`,
