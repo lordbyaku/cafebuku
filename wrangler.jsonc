@@ -23,8 +23,8 @@
     {
       "binding": "CORE",
       "database_name": "relapos-buku-core",
-      // Isi dari hasil: npx wrangler d1 create relapos-buku-core
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // relapos-buku-core di akun poskebabdotcom
+      "database_id": "cb37d39c-9a1b-4fb0-b98a-615044b74bba",
       "migrations_dir": "migrations"
     }
   ],
