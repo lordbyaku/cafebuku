@@ -7,11 +7,14 @@
 - **Voucher & gift card** (C15): gift card dijual di kasir (kode acak 12 karakter, masa berlaku, saldo dipakai bertahap di semua outlet); voucher promo gratis (sampai 200 sekaligus) dari Back Office. Metode bayar sistem **Voucher** mengecek & memotong saldo; refund order mengembalikan saldo; voucher bisa dibatalkan (sisa dikembalikan non-tunai atau hangus).
 - **Back Office → Pre-order & Voucher**: ringkasan titipan pelanggan (DP + saldo voucher, kedaluwarsa), mutasi per periode/outlet, daftar pre-order & voucher dengan aksi.
 - DP & penjualan voucher dicatat sebagai titipan pelanggan (`deposit_moves`, migrasi v8), bukan penjualan; tunainya ikut "kas seharusnya" shift (`deposit_cash_in/out`).
-- Fitur `preorder` & `giftcard` bisa dimatikan admin; metode bayar Voucher/DP Pre-order otomatis tersembunyi.
+- Fitur `preorder` & `giftcard` bisa dimatikan admin. Mematikan hanya menutup penerbitan baru; DP & voucher yang sudah dibayar pelanggan tetap bisa dipakai, dicek, dan dibatalkan sampai habis (menu & metode bayar tetap muncul selama masih ada saldo, dengan pemberitahuan).
+- Konsinyasi yang dimatikan admin tetap membuka ringkasan & settlement selama masih ada penjualan titipan yang belum di-settle (sebelumnya hak supplier ikut terkunci).
+- Menu Back Office: judul grup tanpa isi disembunyikan; halaman fitur mati yang masih punya saldo menampilkan pemberitahuan.
 - **Ubah jenis supplier di tengah jalan** kini diperiksa: ditolak bila masih ada judul, PO terbuka, atau penjualan titipan belum di-settle yang bergantung pada jenis lama (`supplier_kind_in_use`); "Keduanya" selalu aman.
 
 ### Tes
-- Skenario Buku 26/26 (baru: I1–I5 pre-order, batal & kas shift, voucher, voucher promo & saklar fitur, perubahan jenis supplier). Data demo menambah 2 pre-order, 1 gift card, dan 5 voucher promo.
+- Skenario Buku 27/27 (baru: I1–I6 pre-order, batal & kas shift, voucher, voucher promo & saklar fitur, perubahan jenis supplier, konsinyasi dimatikan). Data demo menambah 2 pre-order, 1 gift card, dan 5 voucher promo.
+- **Audit saklar fitur** baru (`scripts/feature-audit.mjs`): 15 kombinasi fitur nyala/mati bergantian di atas data demo — 0 error server; semua halaman Back Office & kasir dicek tanpa error konsol dalam kondisi semua fitur aktif dan semua nonaktif.
 
 ## [1.0.1] — 2026-12-16
 

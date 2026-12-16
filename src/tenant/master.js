@@ -48,9 +48,21 @@ export const paymentMethods = t => {
     return list;
 };
 /** Metode bayar untuk kasir: metode sistem mengikuti fitur & jenis outlet. */
+/**
+ * Saldo yang masih harus diselesaikan walau fiturnya dimatikan admin: DP pre-order aktif, voucher bersaldo,
+ * penjualan titipan belum di-settle. Selama ada, menu & metode bayarnya tetap muncul (hanya untuk menyelesaikan).
+ */
+export function pendingBalances(t, outletId = null) {
+    const o = outletId ? ' AND outlet_id = ' + Number(outletId) : '';
+    return {
+        preorder: t.db.val(`SELECT COUNT(*) FROM preorders WHERE status IN ('open','ready') AND deposit > used${o}`) || 0,
+        giftcard: t.db.val("SELECT COUNT(*) FROM gift_cards WHERE status = 'active' AND balance > 0") || 0,
+        consign: t.db.val("SELECT COUNT(*) FROM consign_ledger WHERE status = 'pending'") || 0
+    };
+}
 const posMethods = (t, outlet) => {
-    const f = features(t);
-    return paymentMethods(t).filter(m => m.active && (m.code !== 'voucher' || f.giftcard) && (m.code !== 'deposit' || (f.preorder && outlet.has_books)) && (m.code !== 'exchange' || outlet.has_books));
+    const f = features(t), pend = pendingBalances(t, outlet.id);
+    return paymentMethods(t).filter(m => m.active && (m.code !== 'voucher' || f.giftcard || pend.giftcard) && (m.code !== 'deposit' || ((f.preorder || pend.preorder) && outlet.has_books)) && (m.code !== 'exchange' || outlet.has_books));
 };
 export const settings = t => ({ ...DEFAULT_SETTINGS, ...t.db.getMeta('settings', {}) });
 
@@ -472,6 +484,7 @@ function bootstrap(t, a, outletId) {
         tables: t.db.all('SELECT * FROM tables WHERE outlet_id = ? AND is_active = 1 ORDER BY sort, name', outletId),
         staff,
         promos: activePromos(t, outletId),
+        pending: pendingBalances(t, outletId),
         open_orders: openOrders,
         open_shift: openShift,
         features: features(t),
@@ -879,7 +892,7 @@ export function registerMaster(router) {
             categories: t.db.all('SELECT * FROM categories ORDER BY sort, name'),
             product_categories: t.db.all('SELECT * FROM product_categories ORDER BY sort, name'),
             suppliers: t.db.all('SELECT id, name, kind, is_active, consign_scheme, consign_value, discount_mode, pay_terms FROM suppliers ORDER BY name'),
-            role_perms: ROLE_PERMS, license: a.lic, features: features(t), media_url: mediaBase(t.env),
+            role_perms: ROLE_PERMS, license: a.lic, features: features(t), pending: pendingBalances(t), media_url: mediaBase(t.env),
             me: { kind: a.kind, role: a.role, name: a.name, outlet_ids: a.outlet_ids }
         };
     });

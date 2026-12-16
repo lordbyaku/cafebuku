@@ -100,11 +100,10 @@ function cleanItems(t, items) {
 export function redeemDeposits(t, a, op, order, payments, outletId, at) {
     const used = payments.filter(p => (p.method === 'voucher' || p.method === 'deposit') && Number(p.amount) > 0);
     if (!used.length) return;
-    const f = features(t);
+    // Saldo yang sudah dibayar pelanggan tetap bisa dipakai walau fiturnya dimatikan admin (hanya penerbitan baru yang ditutup)
     const today = outletDate(t, outletId, at);
     for (const p of used) {
         const isGift = p.method === 'voucher';
-        if (!f[isGift ? 'giftcard' : 'preorder'] && !op.offline) throw OpError('feature_disabled', `Fitur ${isGift ? 'Voucher / gift card' : 'Pre-order'} tidak aktif`);
         const amount = Math.round(Number(p.amount));
         const moveId = `${order.id}:${p.method}:${normCode(p.ref) || normDoc(p.ref)}`.slice(0, 120);
         if (t.db.one('SELECT id FROM deposit_moves WHERE id = ?', moveId)) continue; // operasi diulang
@@ -170,12 +169,10 @@ export function registerDeposits(router) {
         const kind = url.searchParams.get('kind');
         const code = url.searchParams.get('code');
         if (kind === 'voucher') {
-            requireFeature(t, 'giftcard');
             const g = t.db.one('SELECT * FROM gift_cards WHERE code = ?', normCode(code));
             if (!g) throw notFound('Kode voucher tidak ditemukan');
             return { item: giftRow(g) };
         }
-        requireFeature(t, 'preorder');
         const po = t.db.one('SELECT * FROM preorders WHERE doc_no = ?', normDoc(code));
         if (!po) throw notFound('Nomor pre-order tidak ditemukan');
         requireOutlet(a, po.outlet_id);
@@ -184,7 +181,6 @@ export function registerDeposits(router) {
 
     // ---- voucher / gift card
     router.on('GET', '/gift-cards', (t, req, a, p, url) => {
-        requireFeature(t, 'giftcard');
         if (a.kind !== 'user') requirePerm(a, 'pay');
         const st = url.searchParams.get('status') || 'active';
         const q = String(url.searchParams.get('q') || '').trim();
@@ -226,7 +222,6 @@ export function registerDeposits(router) {
     });
 
     router.on('POST', '/gift-cards/:code/void', async (t, req, a, p) => {
-        requireFeature(t, 'giftcard');
         const b = await readJson(req);
         const g = t.db.one('SELECT * FROM gift_cards WHERE code = ?', normCode(p.code));
         if (!g) throw notFound('Voucher tidak ditemukan');
@@ -244,7 +239,6 @@ export function registerDeposits(router) {
 
     // ---- pre-order
     router.on('GET', '/preorders', (t, req, a, p, url) => {
-        requireFeature(t, 'preorder');
         if (a.kind !== 'user') requirePerm(a, 'pay');
         const st = url.searchParams.get('status') || 'active';
         const where = [st === 'all' ? '1' : st === 'active' ? "status IN ('open','ready')" : 'status = ?'];
@@ -315,7 +309,6 @@ export function registerDeposits(router) {
 
     // Barang datang (siap diambil) / ubah catatan
     router.on('POST', '/preorders/:id/status', async (t, req, a, p) => {
-        requireFeature(t, 'preorder');
         requireCashier(a);
         const po = loadPo(t, a, p.id);
         const b = await readJson(req);
@@ -335,7 +328,6 @@ export function registerDeposits(router) {
 
     // Batal: DP dikembalikan (refund) atau hangus (forfeit → pendapatan lain-lain)
     router.on('POST', '/preorders/:id/cancel', async (t, req, a, p) => {
-        requireFeature(t, 'preorder');
         const po = loadPo(t, a, p.id);
         if (!['open', 'ready'].includes(po.status)) throw bad('Pre-order sudah selesai/dibatalkan');
         const b = await readJson(req);

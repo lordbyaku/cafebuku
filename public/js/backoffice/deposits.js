@@ -9,7 +9,7 @@ BO.page('deposits', {
     async render(view) {
         BO.filters({ outlet: 'multi', date: true, onChange: () => this.load() });
         view.innerHTML = `<div class="flex flex-wrap items-center gap-2 mb-4"><div id="d-tabs"></div><div id="d-actions" class="ml-auto flex flex-wrap gap-2"></div></div><div id="d-body"></div>`;
-        const tabs = [['summary', 'Ringkasan'], ...(BO.has('preorder') ? [['preorder', 'Pre-order']] : []), ...(BO.has('giftcard') ? [['voucher', 'Voucher']] : [])];
+        const tabs = [['summary', 'Ringkasan'], ...(BO.active('preorder') ? [['preorder', 'Pre-order']] : []), ...(BO.active('giftcard') ? [['voucher', 'Voucher']] : [])];
         if (!tabs.some(t => t[0] === this.tab)) this.tab = 'summary';
         BO.tabs($('#d-tabs'), tabs, this.tab, t => { this.tab = t; this.load(); });
         await this.load();
@@ -88,11 +88,10 @@ BO.page('deposits', {
     // ---------------------------------------------------------------- voucher
     async tab_voucher(body) {
         $('#d-actions').innerHTML = `<select id="dv-st" class="input !w-auto">${[['active', 'Aktif (ada saldo)'], ['empty', 'Habis terpakai'], ['void', 'Dibatalkan'], ['all', 'Semua']].map(([k, l]) => `<option value="${k}" ${this.gcStatus === k ? 'selected' : ''}>${l}</option>`).join('')}</select><input id="dv-q" class="input !w-44" placeholder="Cari kode / nama">
-            <button id="dv-promo" class="btn-light"><i class="fas fa-bullhorn"></i>Voucher promo</button><button id="dv-sell" class="btn-primary"><i class="fas fa-plus"></i>Gift card (non-tunai)</button>`;
+            ${BO.has('giftcard') ? '<button id="dv-promo" class="btn-light"><i class="fas fa-bullhorn"></i>Voucher promo</button><button id="dv-sell" class="btn-primary"><i class="fas fa-plus"></i>Gift card (non-tunai)</button>' : '<span class="text-xs text-amber-700 bg-amber-50 rounded-lg px-2 py-1">Fitur dimatikan admin — hanya menyelesaikan voucher yang tersisa</span>'}`;
         $('#dv-st').onchange = e => { this.gcStatus = e.target.value; this.load(); };
         $('#dv-q').onkeydown = e => { if (e.key === 'Enter') this.loadGc(body, e.target.value.trim()); };
-        $('#dv-promo').onclick = () => this.issue('promo');
-        $('#dv-sell').onclick = () => this.issue('gift');
+        if (BO.has('giftcard')) { $('#dv-promo').onclick = () => this.issue('promo'); $('#dv-sell').onclick = () => this.issue('gift'); }
         await this.loadGc(body);
     },
     async loadGc(body, q = '') {

@@ -5,8 +5,9 @@ const Deposits = {
     tab: 'preorder',
     PO_STATUS: { open: ['Menunggu barang', 'bg-amber-50 text-amber-700'], ready: ['Sudah datang', 'bg-emerald-50 text-emerald-700'], done: ['Selesai', 'bg-stone-100'], cancelled: ['Batal', 'bg-red-50 text-red-600'] },
 
-    available() { return (POS.outlet.has_books && POS.has('preorder')) || POS.has('giftcard'); },
-    tabs() { return [...(POS.outlet.has_books && POS.has('preorder') ? [['preorder', 'Pre-order']] : []), ...(POS.has('giftcard') ? [['voucher', 'Voucher']] : [])]; },
+    available() { return (POS.outlet.has_books && POS.active('preorder')) || POS.active('giftcard'); },
+    tabs() { return [...(POS.outlet.has_books && POS.active('preorder') ? [['preorder', 'Pre-order']] : []), ...(POS.active('giftcard') ? [['voucher', 'Voucher']] : [])]; },
+    offNote: '<p class="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-2"><i class="fas fa-circle-info"></i> Fitur ini dimatikan admin — hanya untuk menyelesaikan saldo yang tersisa (diambil, dipakai bayar, atau dibatalkan).</p>',
     methods() { return POS.boot.payment_methods.filter(m => !m.system && !['compliment', 'ar', 'online'].includes(m.code)); },
     methodSelect(id) { return `<select id="${id}" class="input">${this.methods().map(m => `<option value="${esc(m.code)}">${esc(m.name)}</option>`).join('')}</select>`; },
     isCash(code) { return (POS.idx.method[code] || {}).type === 'cash'; },
@@ -33,13 +34,14 @@ const Deposits = {
 
     // ---------------------------------------------------------------- pre-order
     async tab_preorder(q = '') {
-        $('#dp-tools').innerHTML = `<input id="dp-q" class="input !w-44" placeholder="Cari nama / no. / judul" value="${esc(q)}"><button id="dp-new" class="btn-primary"><i class="fas fa-plus"></i>Pre-order baru</button>`;
-        $('#dp-new').onclick = () => this.newPreorder();
+        const on = POS.has('preorder');
+        $('#dp-tools').innerHTML = `<input id="dp-q" class="input !w-44" placeholder="Cari nama / no. / judul" value="${esc(q)}">${on ? '<button id="dp-new" class="btn-primary"><i class="fas fa-plus"></i>Pre-order baru</button>' : ''}`;
+        if (on) $('#dp-new').onclick = () => this.newPreorder();
         $('#dp-q').onkeydown = e => { if (e.key === 'Enter') this.tab_preorder(e.target.value.trim()); };
         const body = $('#dp-body');
         body.innerHTML = '<div class="py-10 text-center text-stone-400"><i class="fas fa-spinner fa-spin"></i></div>';
         const { items } = await API.get(`/t/preorders?status=active&outlet=${POS.outlet.id}${q ? '&q=' + encodeURIComponent(q) : ''}`);
-        body.innerHTML = items.length ? `<div class="space-y-2">${items.map(po => {
+        body.innerHTML = (on ? "" : this.offNote) + (items.length ? `<div class="space-y-2">${items.map(po => {
             const st = this.PO_STATUS[po.status];
             return `<div class="p-3 rounded-xl border border-stone-200"><div class="flex flex-wrap items-start gap-2">
                 <div class="flex-1 min-w-0"><div class="font-semibold">${esc(po.customer_name)} <span class="text-xs font-mono text-stone-500">${esc(po.doc_no)}</span> <span class="badge ${st[1]}">${st[0]}</span></div>
@@ -48,11 +50,11 @@ const Deposits = {
                 <div class="text-right"><div class="text-xs text-stone-500">Sisa DP</div><div class="font-bold text-emerald-700">${rp(po.balance)}</div>${po.total ? `<div class="text-[11px] text-stone-400">perkiraan ${rp(po.total)}</div>` : ''}</div></div>
                 <div class="flex flex-wrap gap-2 mt-2">
                     ${po.status === 'open' ? `<button data-ready="${po.id}" class="btn-light !py-1.5 text-xs"><i class="fas fa-box-open"></i>Barang datang</button>` : `<a href="${this.waLink(po.phone, this.waText(po))}" target="_blank" class="btn-light !py-1.5 text-xs"><i class="fab fa-whatsapp text-emerald-600"></i>Kabari lagi</a>`}
-                    <button data-dp="${po.id}" class="btn-light !py-1.5 text-xs"><i class="fas fa-plus"></i>Tambah DP</button>
+                    ${POS.has('preorder') ? `<button data-dp="${po.id}" class="btn-light !py-1.5 text-xs"><i class="fas fa-plus"></i>Tambah DP</button>` : ''}
                     <button data-slip="${po.id}" class="btn-light !py-1.5 text-xs"><i class="fas fa-print"></i>Bukti</button>
                     <button data-cancel="${po.id}" class="btn-light !py-1.5 text-xs text-red-600"><i class="fas fa-ban"></i>Batal</button>
                     <button data-pick="${po.id}" class="btn-primary !py-1.5 text-xs ml-auto"><i class="fas fa-bag-shopping"></i>Diambil & bayar</button></div></div>`;
-        }).join('')}</div>` : `<div class="py-12 text-center text-stone-400 text-sm">${q ? 'Tidak ditemukan' : 'Belum ada pre-order aktif di outlet ini'}</div>`;
+        }).join('')}</div>` : `<div class="py-12 text-center text-stone-400 text-sm">${q ? 'Tidak ditemukan' : 'Belum ada pre-order aktif di outlet ini'}</div>`);
         const find = id => items.find(x => x.id === id);
         $$('#dp-body [data-ready]').forEach(b => b.onclick = () => this.markReady(find(b.dataset.ready)));
         $$('#dp-body [data-dp]').forEach(b => b.onclick = () => this.addDeposit(find(b.dataset.dp)));
@@ -177,12 +179,13 @@ const Deposits = {
 
     // ---------------------------------------------------------------- voucher / gift card
     async tab_voucher() {
-        $('#dp-tools').innerHTML = `<button id="dv-check" class="btn-light"><i class="fas fa-magnifying-glass"></i>Cek saldo</button><button id="dv-sell" class="btn-primary"><i class="fas fa-plus"></i>Jual voucher</button>`;
+        const on = POS.has('giftcard');
+        $('#dp-tools').innerHTML = `<button id="dv-check" class="btn-light"><i class="fas fa-magnifying-glass"></i>Cek saldo</button>${on ? '<button id="dv-sell" class="btn-primary"><i class="fas fa-plus"></i>Jual voucher</button>' : ''}`;
         $('#dv-check').onclick = () => this.checkVoucher();
-        $('#dv-sell').onclick = () => this.sellVoucher();
+        if (on) $('#dv-sell').onclick = () => this.sellVoucher();
         const { items } = await API.get('/t/gift-cards?status=active');
         const mine = items.slice(0, 50);
-        $('#dp-body').innerHTML = `<p class="text-xs text-stone-500 mb-2">Voucher aktif terbaru. Voucher dipakai lewat metode bayar <b>Voucher</b> (saldo bisa dipakai bertahap). Voucher promo gratis dibuat dari Back Office.</p>
+        $('#dp-body').innerHTML = `${on ? '' : this.offNote}<p class="text-xs text-stone-500 mb-2">Voucher aktif terbaru. Voucher dipakai lewat metode bayar <b>Voucher</b> (saldo bisa dipakai bertahap). Voucher promo gratis dibuat dari Back Office.</p>
             ${mine.length ? `<div class="divide-y divide-stone-100">${mine.map(g => `<div class="py-2 flex items-center gap-3 text-sm"><span class="font-mono font-semibold">${esc(g.code_fmt)}</span><span class="badge ${g.kind === 'promo' ? 'bg-violet-50 text-violet-700' : 'bg-sky-50 text-sky-700'}">${g.kind === 'promo' ? 'Promo' : 'Gift card'}</span><span class="flex-1 truncate text-stone-500">${esc(g.customer_name || '')}${g.expires_on ? ' · s/d ' + fmtDay(g.expires_on) : ''}</span><b>${rp(g.balance)}</b></div>`).join('')}</div>` : '<div class="py-12 text-center text-stone-400 text-sm">Belum ada voucher aktif</div>'}`;
     },
 

@@ -14,6 +14,8 @@ const POS = {
     can(p) { return !!(this.staff && this.staff.perms.includes(p)); },
     /** Fitur tenant aktif? (diatur superadmin; data lama tanpa `features` = semua aktif) */
     has(key) { return !this.boot || !this.boot.features || this.boot.features[key] !== false; },
+    /** Fitur aktif, atau dimatikan tetapi masih ada saldo pelanggan/supplier yang harus diselesaikan */
+    active(key) { return this.has(key) || !!(this.boot && this.boot.pending && this.boot.pending[key]); },
     get online() { return Sync.online && navigator.onLine; },
 
     // ---------------------------------------------------------------- start

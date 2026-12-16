@@ -20,6 +20,8 @@ const BO = {
     page(name, def) { this.pages[name] = def; },
     /** Fitur tenant aktif? (diatur superadmin) */
     has(key) { return !this.meta || !this.meta.features || this.meta.features[key] !== false; },
+    /** Fitur aktif, atau dimatikan tetapi masih ada saldo yang harus diselesaikan (DP, voucher, hak supplier titipan) */
+    active(key) { return this.has(key) || !!(this.meta && this.meta.pending && this.meta.pending[key]); },
     featureOff(view, label, key) {
         const lic = this.meta && this.meta.license;
         const proOnly = ['kds', 'inventory'].includes(key) && lic && (lic.p || lic.plan) === 'basic';
@@ -59,10 +61,11 @@ const BO = {
             ['UTAMA'], ['dashboard', 'fa-chart-line', 'Dashboard'], ['transactions', 'fa-receipt', 'Transaksi'], ['reports', 'fa-file-lines', 'Laporan Penjualan'], ['finance', 'fa-scale-balanced', 'Keuangan Departemen'],
             ...(books ? [['TOKO BUKU'], ['books', 'fa-book', 'Katalog Buku'], ['bookstock', 'fa-boxes-stacked', 'Stok & Pembelian'], ['consign', 'fa-handshake', 'Konsinyasi'], ['bookreports', 'fa-chart-column', 'Laporan Buku']] : []),
             ...(cafe ? [['KAFE'], ['menu', 'fa-utensils', 'Menu & Harga'], ['inventory', 'fa-wheat-awn', 'Bahan Baku Kafe']] : []),
-            ['PELANGGAN'], ['marketing', 'fa-tags', 'Promo & Pelanggan'], ...(this.has('preorder') || this.has('giftcard') ? [['deposits', 'fa-ticket', 'Pre-order & Voucher']] : []),
+            ['PELANGGAN'], ['marketing', 'fa-tags', 'Promo & Pelanggan'], ...(this.active('preorder') || this.active('giftcard') ? [['deposits', 'fa-ticket', 'Pre-order & Voucher']] : []),
             ['OUTLET'], ['outlets', 'fa-store', this.has('tables') ? 'Outlet & Meja' : 'Outlet'], ['devices', 'fa-tablet-screen-button', 'Perangkat'], ['staff', 'fa-users', 'Staff & Akses'],
             ['LAINNYA'], ['settings', 'fa-gear', 'Pengaturan'], ['tutorial', 'fa-graduation-cap', 'Panduan & Training', '/tutorial.html']
-        ].filter(n => !this.PAGE_FEATURE[n[0]] || this.has(this.PAGE_FEATURE[n[0]][0]));
+        ].filter(n => !this.PAGE_FEATURE[n[0]] || this.active(this.PAGE_FEATURE[n[0]][0]))
+            .filter((n, i, all) => n.length > 1 || (all[i + 1] && all[i + 1].length > 1)); // judul grup tanpa isi disembunyikan
         if (u.superadmin) nav.push(['admin', 'fa-user-shield', 'Superadmin', '/admin.html']);
         $('#nav').innerHTML = nav.map(n => n.length === 1
             ? `<div class="px-3 pt-4 pb-1 text-[10px] uppercase tracking-wider text-stone-500">${n[0]}</div>`
@@ -108,8 +111,11 @@ const BO = {
         const view = $('#view');
         view.innerHTML = '<div class="py-20 text-center text-stone-400"><i class="fas fa-spinner fa-spin text-2xl"></i></div>';
         const pf = this.PAGE_FEATURE[name];
-        if (pf && !this.has(pf[0])) return this.featureOff(view, pf[1], pf[0]);
-        try { await page.render(view); }
+        if (pf && !this.active(pf[0])) return this.featureOff(view, pf[1], pf[0]);
+        try {
+            await page.render(view);
+            if (pf && !this.has(pf[0])) view.insertAdjacentHTML('afterbegin', `<div class="mb-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2"><i class="fas fa-circle-info"></i> Fitur <b>${esc(pf[1])}</b> dimatikan admin. Halaman ini tetap terbuka hanya untuk menyelesaikan saldo yang tersisa.</div>`);
+        }
         catch (e) { view.innerHTML = `<div class="card p-8 text-center text-red-600">${esc(e.message)}</div>`; console.error(e); }
     },
     refresh() { this.route(); },

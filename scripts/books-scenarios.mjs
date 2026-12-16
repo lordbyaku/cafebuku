@@ -401,9 +401,9 @@ await t('A3 jenis supplier: barang titipan hanya dari supplier konsinyasi, beli 
     await ok('POST', '/t/products', { name: 'Titipan Campuran', price: 50000, ownership: 'consign', supplier_id: both.id }, U);
     await ok('POST', '/t/stock-docs/po', { outlet_id: o1.id, supplier_id: both.id, items: [{ product_id: pNovel.id, qty: 1, cost: 1000 }] }, U);
 });
-await t('A4 admin: matikan Konsinyasi menutup menu & API konsinyasi; outlet bisa dinonaktifkan admin', async () => {
+await t('A4 admin: matikan Konsinyasi menutup penerimaan titipan baru (settlement tetap jalan); outlet bisa dinonaktifkan admin', async () => {
     await ok('PUT', `/admin/tenants/${tid}/features`, { features: { consign: false } }, A);
-    assert.equal((await call('GET', '/t/consign/summary', null, U)).data.code, 'feature_disabled');
+    await ok('GET', '/t/consign/summary', null, U); // hak supplier lama tetap bisa dilihat & di-settle
     assert.equal((await call('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: supConsign.id, ownership: 'consign', items: [{ product_id: pIndie.id, qty: 1 }] }, U)).data.code, 'feature_disabled');
     await ok('PUT', `/admin/tenants/${tid}/features`, { features: { consign: true } }, A);
     await ok('GET', '/t/consign/summary', null, U);
@@ -496,10 +496,16 @@ await t('I4 voucher promo (Back Office): banyak sekaligus, kedaluwarsa ditolak, 
     const old = (await ok('POST', '/t/gift-cards', { kind: 'promo', amount: 25000, outlet_id: o1.id, expires_on: '2020-01-01' }, U)).items[0];
     expectCode(await sell(K1, sh1b, pPeta, 1, [{ method: 'voucher', amount: 25000, ref: old.code }, { method: 'cash', amount: 35000 }]), 'voucher_invalid');
     await ok('PUT', `/admin/tenants/${tid}/features`, { features: { giftcard: false, preorder: false } }, A);
+    // penerbitan baru ditutup…
     assert.equal((await call('POST', '/t/gift-cards', { kind: 'promo', amount: 10000, outlet_id: o1.id }, U)).data.code, 'feature_disabled');
-    assert.equal((await call('GET', '/t/preorders', null, U)).data.code, 'feature_disabled');
+    assert.equal((await call('POST', '/t/preorders', { customer_name: 'X', phone: '1', items: [{ title: 'A', qty: 1, price: 10000 }], deposit: 5000, method: 'qris' }, K2)).data.code, 'feature_disabled');
+    // …tetapi saldo yang sudah ada tetap bisa diselesaikan (dipakai bayar, dicek, dibatalkan)
+    await ok('GET', '/t/preorders', null, U);
     const boot = await ok('GET', '/t/bootstrap', null, K1);
-    assert.ok(!boot.payment_methods.some(m => m.code === 'voucher' || m.code === 'deposit'), 'metode bayar tersembunyi');
+    assert.ok(boot.pending.giftcard > 0 && boot.payment_methods.some(m => m.code === 'voucher'), 'metode Voucher tetap ada selama masih ada saldo');
+    assert.equal((await ok('GET', `/t/deposits/lookup?kind=voucher&code=${promo[0].code}`, null, K1)).item.balance, 25000);
+    expectOk(await sell(K1, sh1b, pPeta, 1, [{ method: 'voucher', amount: 25000, ref: promo[0].code }, { method: 'cash', amount: 35000 }]), 'voucher lama saat fitur OFF');
+    assert.equal((await ok('POST', `/t/gift-cards/${promo[1].code}/void`, { reason: 'fitur dihentikan' }, U)).item.status, 'void');
     await ok('PUT', `/admin/tenants/${tid}/features`, { features: { giftcard: true, preorder: true } }, A);
     const boot2 = await ok('GET', '/t/bootstrap', null, K2);
     assert.ok(boot2.payment_methods.some(m => m.code === 'deposit') && boot2.payment_methods.some(m => m.code === 'voucher'));
@@ -513,6 +519,17 @@ await t('I5 ubah jenis supplier di tengah jalan: ditolak bila masih dipakai, Ked
     await ok('POST', '/t/stock-docs/po', { outlet_id: o1.id, supplier_id: supConsign.id, items: [{ product_id: pNovel.id, qty: 1, cost: 1000 }] }, U);
     const fresh = (await ok('POST', '/t/suppliers', { name: 'Supplier Baru' }, U)).item;
     assert.equal((await ok('PATCH', `/t/suppliers/${fresh.id}`, { kind: 'consign' }, U)).item.kind, 'consign');
+});
+await t('I6 konsinyasi dimatikan: judul titipan baru ditolak, hak supplier lama tetap bisa di-settle', async () => {
+    await ok('PUT', `/admin/tenants/${tid}/features`, { features: { consign: false } }, A);
+    const r = await call('POST', '/t/products', { name: 'Titipan Baru', kind: 'book', price: 40000, ownership: 'consign', supplier_id: supNet.id }, U);
+    assert.ok(r.status >= 400, 'judul titipan baru ditolak');
+    await ok('GET', '/t/consign/summary', null, U);
+    await ok('GET', '/t/consign/settlements', null, U);
+    const meta = await ok('GET', '/t/meta', null, U);
+    assert.equal(meta.features.consign, false);
+    assert.ok('consign' in meta.pending);
+    await ok('PUT', `/admin/tenants/${tid}/features`, { features: { consign: true } }, A);
 });
 
 // ---------------------------------------------------------------- hasil

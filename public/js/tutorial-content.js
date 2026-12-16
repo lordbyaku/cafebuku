@@ -1037,6 +1037,7 @@
         ['Menu Konsinyasi / Bahan Baku Kafe tidak ada', 'Fiturnya dimatikan admin. Minta admin menyalakannya di Superadmin → usaha → Fitur.'],
         ['Jenis supplier tidak bisa diubah', 'Masih ada judul, PO terbuka, atau penjualan titipan belum di-settle yang memakai jenis lama. Pilih "Beli putus & konsinyasi" (Keduanya), atau selesaikan/pindahkan dulu.'],
         ['Voucher/DP ditolak saat bayar', 'Kode salah, saldo kurang, voucher kedaluwarsa/dibatalkan, atau DP milik outlet lain. Fitur ini butuh koneksi internet.'],
+        ['Fitur pre-order/voucher/konsinyasi dimatikan admin, tetapi menunya masih ada', 'Disengaja: masih ada DP, saldo voucher, atau hak supplier yang belum selesai. Menu tetap terbuka hanya untuk menyelesaikannya (diambil, dipakai bayar, dibatalkan, di-settle); membuat yang baru tidak bisa. Menu hilang sendiri setelah saldonya habis.'],
         ['Supplier tidak muncul di pilihan PO/penerimaan', 'Jenis supplier tidak cocok dengan jenis barang. Ubah Jenis supplier menjadi Konsinyasi atau Keduanya di tab Supplier.'],
         ['Banner merah "Langganan berakhir"', 'Hubungi admin ReLa untuk perpanjangan. Laporan tetap bisa dibuka, transaksi baru tidak bisa dibuat.'],
         ['Struk tidak tercetak otomatis', 'Cetak otomatis hanya untuk printer thermal (Web Serial/BLE/RawBT). Dengan Print browser, tekan tombol Cetak.'],

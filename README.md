@@ -47,9 +47,13 @@ Test:
 ```bash
 npm test
 ```
-Skenario toko buku (18 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
+Skenario toko buku (27 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
 ```bash
 node scripts/books-scenarios.mjs http://localhost:8787
+```
+Audit saklar fitur (butuh data demo dari `scripts/demo-buku.mjs`): 15 kombinasi fitur nyala/mati bergantian — semua laporan, bootstrap tablet, transaksi buku+kafe, pre-order, voucher, konsinyasi, KDS, QR meja, Mode AI. Mencari error 500 & perilaku tak konsisten; fitur dikembalikan aktif di akhir.
+```bash
+node scripts/feature-audit.mjs http://localhost:8791
 ```
 Skenario regresi ReLa (133 skenario; jalankan server dengan `--var SINGLE_OWNER:0` dan database kosong):
 ```bash
@@ -75,6 +79,7 @@ Data demo (Toko Utama buku+kafe, Cabang 1 buku saja, 10.000+ judul, transaksi ha
 ### Peran admin
 - Hanya admin yang **membuat outlet baru** dan **mengaktifkan/menonaktifkan outlet** (Superadmin → usaha → Outlet). Pemilik tetap mengatur alamat, pajak, struk, meja, dsb. di Back Office → Outlet.
 - Admin **menyalakan/mematikan fitur** per usaha (Superadmin → usaha → Fitur): Pre-order (DP), Voucher & gift card, Konsinyasi, Bahan Baku Kafe & resep, Layar Dapur, Paket Promo, Pesan mandiri, dsb. Fitur yang mati tertutup di menu dan ditolak server.
+- **Mematikan fitur tidak mengunci uang yang sudah ada.** Pre-order, voucher, dan konsinyasi yang dimatikan hanya menutup *penerbitan baru* (pre-order/tambah DP, jual voucher/voucher promo, judul & penerimaan titipan). Selama masih ada saldo (DP aktif, voucher bersaldo, penjualan titipan belum di-settle — `pending` di `/t/meta` & bootstrap), menu dan metode bayarnya tetap muncul dengan pemberitahuan "hanya untuk menyelesaikan saldo": DP tetap bisa diambil/dibatalkan, voucher tetap bisa dipakai/dibatalkan, hak supplier tetap bisa di-settle. Data bahan baku tetap bisa dilihat saat fiturnya mati, tetapi tidak bisa diubah.
 - Lokal: isi `SUPERADMIN_EMAILS` di `.dev.vars`; skrip skenario/demo membuat akun admin lokal lewat `node scripts/superadmin.mjs <email> --local`.
 
 Catatan: aplikasi ini memakai Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`, dan cache service worker `relapos-buku-*`, sehingga tidak bercampur dengan ReLa POS walau di akun Cloudflare yang sama. Setelah dipakai, **jangan mengganti** nama Worker (data Durable Object terikat ke Worker), nama IndexedDB `relapos`, maupun salt HKDF di `src/lib/crypto.js`.
