@@ -61,6 +61,8 @@ npm run scenarios
 ```
 Data demo (Toko Utama buku+kafe, Cabang 1 buku saja, 10.000+ judul, transaksi harian): `node scripts/demo-buku.mjs http://localhost:8787` — akun demo ditulis ke `.demo-buku.md` (tidak ikut git).
 
+Data demo di **situs live** sebagai **usaha demo terpisah** (usaha asli tidak tersentuh): `node scripts/demo-buku.mjs https://buku.kebabdotcom.id --live`. Skrip meminta email & password **admin** di terminal (password tidak ditampilkan/disimpan), membuat usaha *Demo Toko Buku & Kafe Aksara* lewat Superadmin, lalu mengisi katalog, staff, dan transaksi 1 Desember s/d hari ini. Akun pemilik demo (password sementara) & PIN ditulis ke `.demo-buku-live.md` (tidak ikut git). Nonaktifkan usaha demo dari Superadmin → usaha → Ubah bila tidak dipakai lagi.
+
 ## Deploy ke Cloudflare
 1. `npx wrangler login`
 2. `npx wrangler d1 create relapos-buku-core` → salin `database_id` ke `wrangler.jsonc`.

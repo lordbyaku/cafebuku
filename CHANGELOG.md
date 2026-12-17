@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.3] — 2026-12-17
+### Ditambahkan
+- `scripts/demo-buku.mjs --live`: mengisi data demo di situs live sebagai **usaha demo terpisah** (dibuat lewat akun admin; email & password admin diketik di terminal, password tidak ditampilkan dan tidak disimpan). Usaha asli tidak tersentuh. Kredensial usaha demo → `.demo-buku-live.md` (tidak ikut git). Mode live mengirim katalog 500 baris & operasi 25 per permintaan agar ringan.
+- Data demo kini berjalan **1 Desember s/d hari ini** (sebelumnya tetap 1–16): tutup hari sampai kemarin, kegiatan "hari ini" (retur & tukar, PO, transfer, opname, settlement, pre-order, voucher) pada hari terakhir.
+
 ## [1.2.2] — 2026-12-17
 ### Dokumentasi
 - **Panduan → Toko Buku → Konsinyasi (buku titipan)** diperluas: alur titipan (datang → terjual → rekap → settlement → tarik), tabel tiga skema bagi hasil dengan rumus & contoh angka, siapa yang menanggung diskon (ditanggung toko vs proporsional; harga nett selalu tetap), peringatan diskon besar pada harga nett, hal-hal otomatis (skema saat terjual, retur mengurangi hak, laba-rugi, settlement semua cabang), dan contoh rekap satu bulan. Semua angka contoh diverifikasi dengan mesin hitung aplikasi. Tiga soal kuis baru.

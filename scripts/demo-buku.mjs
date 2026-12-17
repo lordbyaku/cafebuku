@@ -3,8 +3,11 @@
 // tutup hari 1–15 Desember, biaya operasional, lalu kegiatan "hari ini" (retur & tukar, PO → penerimaan, transfer, opname, settlement).
 //
 //   node scripts/demo-buku.mjs http://localhost:8787 [--year 2026]
+//   node scripts/demo-buku.mjs https://buku.kebabdotcom.id --live
 //
-// Hanya untuk server LOKAL dengan database kosong (penyiapan pertama). Akun & PIN ditulis ke .demo-buku.md (tidak ikut git), tidak dicetak.
+// Lokal: database kosong (penyiapan pertama). Akun & PIN ditulis ke .demo-buku.md (tidak ikut git), tidak dicetak.
+// --live: membuat USAHA DEMO TERPISAH lewat akun admin (email & password admin diketik di terminal, tidak disimpan);
+//         usaha asli tidak tersentuh. Akun & PIN usaha demo ditulis ke .demo-buku-live.md. Transaksi 1 Des s/d hari ini.
 import { writeFileSync } from 'node:fs';
 import { randomUUID, randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -14,9 +17,15 @@ import '../public/js/shared/retail.js';
 
 const { Retail } = globalThis;
 const BASE = (process.argv.find(a => /^https?:\/\//.test(a)) || 'http://localhost:8787').replace(/\/$/, '');
-if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) { console.error('Hanya untuk server lokal.'); process.exit(1); }
+const LIVE = process.argv.includes('--live');
+const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE);
+if (!LOCAL && !LIVE) { console.error('Server non-lokal: tambahkan --live (membuat usaha demo terpisah lewat akun admin).'); process.exit(1); }
+if (LIVE && !LOCAL && !/^https:\/\//.test(BASE)) { console.error('--live hanya lewat https.'); process.exit(1); }
 const YEAR = Number((process.argv.find(a => /^--year=/.test(a)) || '').split('=')[1]) || new Date().getFullYear();
-const DAYS = 16;
+// Hari "ini" = hari terakhir data demo (1 Des s/d hari ini bila masih Desember; selain itu 16 hari)
+const TODAY_WIB = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+const DAYS = TODAY_WIB.startsWith(`${YEAR}-12-`) && Number(TODAY_WIB.slice(8)) >= 15 ? Number(TODAY_WIB.slice(8)) : 16;
+const OPS_BATCH = LIVE ? 25 : 100, IMPORT_BATCH = LIVE ? 500 : 2000;
 const log = (...x) => console.log(...x);
 
 // ---------------------------------------------------------------- utilitas
@@ -37,7 +46,7 @@ async function call(method, path, body, headers = {}) {
 }
 async function ops(H, list) {
     const out = [];
-    for (let i = 0; i < list.length; i += 100) out.push(...(await call('POST', '/t/ops', { ops: list.slice(i, i + 100) }, H)).results);
+    for (let i = 0; i < list.length; i += OPS_BATCH) out.push(...(await call('POST', '/t/ops', { ops: list.slice(i, i + OPS_BATCH) }, H)).results);
     const bad = out.filter(r => !r.ok);
     if (bad.length) throw new Error('Operasi ditolak: ' + JSON.stringify(bad.slice(0, 3)).slice(0, 400));
     return out;
@@ -45,25 +54,56 @@ async function ops(H, list) {
 const op = (type, order_id, payload, extra = {}) => ({ op_id: randomUUID(), type, order_id, payload, ...extra });
 
 // ---------------------------------------------------------------- 1. pemilik & outlet
-const email = 'pemilik@bukucafe.test';
-const password = randomBytes(9).toString('base64url');
-let reg;
-try {
-    reg = await call('POST', '/auth/register', { accept_terms: true, business_name: 'Toko Buku & Kafe Aksara', owner_name: 'Pemilik Aksara', email, password, outlet_name: 'Toko Utama' });
-} catch (e) {
-    if (/registration_closed/.test(e.message)) { console.error('Database lokal sudah berisi usaha. Hapus .wrangler/state lalu jalankan `npm run db:migrate:local`.'); process.exit(1); }
-    throw e;
+let email = 'pemilik@bukucafe.test';
+let password = randomBytes(9).toString('base64url');
+let reg, A = null, adminEmail = '', adminPw = '';
+if (LIVE) {
+    // admin mengetik email & password di terminal (password tidak ditampilkan & tidak disimpan)
+    const { createInterface } = await import('node:readline');
+    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY });
+    const lines = [], waiting = [];
+    rl.on('line', l => (waiting.length ? waiting.shift()(l) : lines.push(l)));
+    let mute = false;
+    const write = rl._writeToOutput ? rl._writeToOutput.bind(rl) : null;
+    if (write) rl._writeToOutput = x => { if (!mute) write(x); };
+    const ask = (q, hidden) => new Promise(res => {
+        process.stdout.write(q);
+        mute = !!hidden;
+        const done = l => { if (mute) process.stdout.write('\n'); mute = false; res(String(l).trim()); };
+        lines.length ? done(lines.shift()) : waiting.push(done);
+    });
+    log(`Membuat USAHA DEMO terpisah di ${BASE} (usaha asli tidak tersentuh).`);
+    adminEmail = await ask('Email admin: ');
+    const pw = await ask('Password admin: ', true);
+    rl.close();
+    const lg = await call('POST', '/auth/login', { email: adminEmail, password: pw });
+    if (!lg.user || !lg.user.superadmin) { console.error('Akun ini bukan admin (SUPERADMIN_EMAILS).'); process.exit(1); }
+    A = { authorization: 'Bearer ' + lg.access_token };
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + randomBytes(2).toString('hex');
+    email = `demo-${stamp}@demo-bukucafe.test`;
+    const c = await call('POST', '/admin/tenants', { business_name: 'Demo Toko Buku & Kafe Aksara', owner_name: 'Pemilik Demo', email, outlet_name: 'Toko Utama', has_books: true, has_cafe: true }, A);
+    password = c.temp_password;
+    reg = await call('POST', '/auth/login', { email, password });
+} else {
+    try {
+        reg = await call('POST', '/auth/register', { accept_terms: true, business_name: 'Toko Buku & Kafe Aksara', owner_name: 'Pemilik Aksara', email, password, outlet_name: 'Toko Utama' });
+    } catch (e) {
+        if (/registration_closed/.test(e.message)) { console.error('Database lokal sudah berisi usaha. Hapus .wrangler/state lalu jalankan `npm run db:migrate:local`.'); process.exit(1); }
+        throw e;
+    }
 }
 const U = { authorization: 'Bearer ' + reg.access_token };
 let meta = await call('GET', '/t/meta', null, U);
 const oU = meta.outlets[0];
 await call('PATCH', `/t/outlets/${oU.id}`, { code: 'UTM', address: 'Jl. Merdeka No. 12, Bandung', phone: '022-555-0112', has_books: true, has_cafe: true, tax_rate: 10, service_rate: 0, tax_on_service: false, tax_inclusive: false, cash_rounding: 0, retail_tax_rate: 11, retail_tax_label: 'PPN', receipt_footer: 'Terima kasih sudah membaca bersama kami\nTukar buku maks. 7 hari dengan struk' }, U);
 // outlet baru hanya dari admin (superadmin lokal dari .dev.vars, dibuat lewat scripts/superadmin.mjs --local)
-const adminEmail = (((readFileSync('.dev.vars', 'utf8').match(/^SUPERADMIN_EMAILS=(.*)$/m) || [])[1] || '').split(',')[0] || '').trim();
-const adminPw = randomBytes(12).toString('base64url');
-const sa = spawnSync(process.execPath, ['scripts/superadmin.mjs', adminEmail, '--local'], { input: `Admin Demo\n${adminPw}\n${adminPw}\n`, encoding: 'utf8' });
-if (!adminEmail || sa.status !== 0) { console.error('Gagal membuat admin lokal — isi SUPERADMIN_EMAILS di .dev.vars'); process.exit(1); }
-const A = { authorization: 'Bearer ' + (await call('POST', '/auth/login', { email: adminEmail, password: adminPw })).access_token };
+if (!LIVE) {
+    adminEmail = (((readFileSync('.dev.vars', 'utf8').match(/^SUPERADMIN_EMAILS=(.*)$/m) || [])[1] || '').split(',')[0] || '').trim();
+    adminPw = randomBytes(12).toString('base64url');
+    const sa = spawnSync(process.execPath, ['scripts/superadmin.mjs', adminEmail, '--local'], { input: `Admin Demo\n${adminPw}\n${adminPw}\n`, encoding: 'utf8' });
+    if (!adminEmail || sa.status !== 0) { console.error('Gagal membuat admin lokal — isi SUPERADMIN_EMAILS di .dev.vars'); process.exit(1); }
+    A = { authorization: 'Bearer ' + (await call('POST', '/auth/login', { email: adminEmail, password: adminPw })).access_token };
+}
 const tid = (await call('GET', '/auth/me', null, U)).tenant.id;
 const oC = (await call('POST', `/admin/tenants/${tid}/outlets`, { name: 'Cabang 1', code: 'CB1', address: 'Jl. Dipatiukur No. 45, Bandung', has_books: true, has_cafe: false }, A)).item;
 await call('PATCH', `/t/outlets/${oC.id}`, { tax_rate: 0, service_rate: 0, retail_tax_rate: 11, retail_tax_label: 'PPN' }, U);
@@ -168,8 +208,8 @@ const atCab = t => (t.rank < 4500 || t.kind === 'atk') && t.supplier !== S.kayu.
 const t0 = Date.now();
 const upload = async (rows, outlet) => {
     let created = 0, updated = 0;
-    for (let i = 0; i < rows.length; i += 2000) {
-        const r = await call('POST', '/t/products/import', { outlet_id: outlet.id, rows: rows.slice(i, i + 2000) }, U);
+    for (let i = 0; i < rows.length; i += IMPORT_BATCH) {
+        const r = await call('POST', '/t/products/import', { outlet_id: outlet.id, rows: rows.slice(i, i + IMPORT_BATCH) }, U);
         if (r.errors && r.errors.length) throw new Error('Impor gagal: ' + JSON.stringify(r.errors.slice(0, 3)));
         created += r.create; updated += r.update;
     }
@@ -229,7 +269,7 @@ const T = {
     [oC.id]: { mgr: await staff('Bayu (Manajer Cabang 1)', 'manager', oC), pagi: await staff('Sari', 'cashier', oC), sore: await staff('Yoga', 'cashier', oC) }
 };
 
-// ---------------------------------------------------------------- 6. transaksi harian 1–16 Desember
+// ---------------------------------------------------------------- 6. transaksi harian 1 Desember s/d hari ini (DAYS)
 async function device(o) {
     const pc = await call('POST', '/t/pair-codes', { outlet_id: o.id, type: 'pos', name: 'Kasir 1' }, U);
     const dev = await call('POST', '/auth/pair', { code: pc.code });
@@ -357,7 +397,7 @@ for (const o of [oU, oC]) {
 }
 log(`Transaksi: ${stats.orders} order (buku ${stats.book}, kafe ${stats.cafe}, gabungan ${stats.mixed}), ${stats.shifts} shift`);
 
-// ---------------------------------------------------------------- 7. biaya operasional & tutup hari 1–15 Desember
+// ---------------------------------------------------------------- 7. biaya operasional & tutup hari 1 s/d kemarin
 const EXP = [
     [oU, 'shared', 'Sewa', 12000000, 1, 'Sewa ruko Desember'], [oU, 'shared', 'Listrik & Air', 1850000, 5, 'PLN & PDAM'], [oU, 'shared', 'Internet', 450000, 5, 'Internet toko'],
     [oU, 'book', 'Gaji', 3500000, 15, 'Gaji staf buku 1–15 Des'], [oU, 'cafe', 'Gaji', 3000000, 15, 'Gaji barista 1–15 Des'], [oU, 'cafe', 'Kemasan', 650000, 8, 'Cup & paper bag'],
@@ -367,12 +407,12 @@ const EXP = [
 for (const [o, dept, category, amount, day, note] of EXP) await call('POST', '/t/expenses', { outlet_id: o.id, dept, category, amount, business_date: ymd(day), note }, U);
 let closedDays = 0;
 for (const o of [oU, oC]) for (let day = 1; day < DAYS; day++) { await call('POST', '/t/days/close', { outlet_id: o.id, business_date: ymd(day) }, U); closedDays++; }
-log(`Biaya: ${EXP.length} catatan; tutup hari: ${closedDays} (1–15 Des per outlet)`);
+log(`Biaya: ${EXP.length} catatan; tutup hari: ${closedDays} (1–${DAYS - 1} Des per outlet)`);
 
-// ---------------------------------------------------------------- 8. kegiatan hari ini (16 Des, online)
+// ---------------------------------------------------------------- 8. kegiatan hari ini (hari terakhir demo, online)
 const notes = [];
 const today = new Date(NOW + 7 * 3600000).toISOString().slice(0, 10);
-if (today === ymd(16)) {
+if (today === ymd(DAYS)) {
     const H = T[oU.id].H;
     const sh = T[oU.id].openShift ? { id: T[oU.id].openShift } : null;
     // retur buku dari order 14 Des → kredit tukar → dipakai membayar buku pengganti
@@ -428,14 +468,16 @@ if (today === ymd(16)) {
         const promo = (await call('POST', '/t/gift-cards', { kind: 'promo', amount: 25000, count: 5, outlet_id: oU.id, customer_name: 'Bazar Buku Desember', expires_on: ymd(31) }, U)).items;
         notes.push(`Pre-order ${pU.doc_no} (DP 100rb tunai) & ${pC.doc_no} (DP 200rb QRIS, sudah datang); gift card ${g.code_fmt} 200rb; ${promo.length} voucher promo 25rb`);
     } catch (e) { notes.push('Pre-order/voucher: ' + e.message.slice(0, 160)); }
-} else notes.push(`Hari ini bukan ${ymd(16)} — kegiatan "hari ini" dilewati`);
+} else notes.push(`Hari ini bukan ${ymd(DAYS)} — kegiatan "hari ini" dilewati`);
 for (const n of notes) log('  ' + n);
 
 // ---------------------------------------------------------------- 9. kredensial (tidak dicetak)
 const rows = [[oU, 'mgr'], [oU, 'pagi'], [oU, 'sore'], [oC, 'mgr'], [oC, 'pagi'], [oC, 'sore']].map(([o, k]) => { const s = T[o.id][k]; return `| ${o.name} | ${s.name} | ${k === 'mgr' ? 'manajer' : 'kasir ' + k} | ${s.pin} |`; });
-writeFileSync('.demo-buku.md', `# Demo ReLa POS - Buku & Cafe (lokal, ${BASE})
+const OUT = LIVE ? '.demo-buku-live.md' : '.demo-buku.md';
+writeFileSync(OUT, `# Demo ReLa POS - Buku & Cafe (${LIVE ? 'LIVE — usaha demo terpisah' : 'lokal'}, ${BASE})
 
-Admin lokal (panel /admin.html): ${adminEmail} / ${adminPw}
+${LIVE ? `Usaha: Demo Toko Buku & Kafe Aksara (dibuat ${TODAY_WIB}). Nonaktifkan dari Superadmin → usaha → Ubah bila tidak dipakai lagi.
+Password pemilik di bawah adalah password sementara — ganti di Pengaturan → Akun Saya.` : `Admin lokal (panel /admin.html): ${adminEmail} / ${adminPw}`}
 
 JANGAN di-commit. Dibuat oleh scripts/demo-buku.mjs.
 
@@ -449,4 +491,4 @@ ${rows.join('\n')}
 
 Shift: pagi 08.30–15.00, sore 15.00–21.35 · Tablet demo: "Kasir 1" per outlet (pasangkan tablet sendiri dari Back Office → Perangkat).
 `);
-log('\nSelesai. Akun & PIN tersimpan di .demo-buku.md');
+log(`\nSelesai. Akun & PIN tersimpan di ${OUT}`);
