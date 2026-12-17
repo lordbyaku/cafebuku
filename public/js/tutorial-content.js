@@ -743,7 +743,7 @@
                 {
                     title: 'Katalog, ISBN & impor Excel', html: `
                     ${where('Back Office → Katalog Buku')}
-                    <ul><li><b>Judul baru</b>: ketik/scan ISBN lalu <b>Isi dari ISBN</b> — judul, pengarang, penerbit diambil otomatis dari Open Library/Google Books.</li>
+                    <ul><li><b>Judul baru</b>: ketik/scan ISBN lalu <b>Isi dari ISBN</b> — judul, pengarang, penerbit diambil otomatis dari Open Library, Perpusnas ISBN, dan OneSearch Indonesia (Google Books bila kunci API diisi). Periksa kembali hasilnya sebelum menyimpan — data katalog sesekali keliru.</li>
                     <li>Barang tanpa barcode (ATK, merchandise) mendapat <b>kode internal otomatis</b> (awalan 20) — cetak labelnya.</li>
                     <li><b>Impor Excel</b>: unduh template, isi ribuan baris, pilih outlet untuk stok awal. Sistem memeriksa dulu semua baris; tidak ada yang tersimpan bila masih ada kesalahan. Baris dicocokkan lewat barcode/ISBN/SKU; barang tanpa kode dicocokkan dengan nama yang sama persis, sehingga impor stok untuk cabang lain tidak membuat produk ganda.</li>
                     <li><b>Harga coret</b>: isi harga coret di judul, atau buat <b>Promo Harga</b> per penerbit/kategori/pengarang/supplier (mis. diskon 20% Penerbit X selama pameran).</li>

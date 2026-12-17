@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.1.2] — 2026-12-17
+### Diperbaiki
+- **Isi dari ISBN gagal untuk buku Indonesia**: Google Books tanpa kunci API selalu ditolak (kuota habis, 429) dan Open Library tidak memuat banyak terbitan Indonesia. Pencarian kini menanyai beberapa sumber sekaligus — **Open Library**, **Perpusnas ISBN** (penerbit Indonesia), **OneSearch Indonesia** (katalog perpustakaan) — lalu menggabungkan hasilnya per kolom; Google Books hanya dipakai bila secret `GOOGLE_BOOKS_KEY` diisi. Data Perpusnas dipakai untuk penerbit/tahun hanya bila judulnya cocok dengan sumber lain. Batas waktu 7 detik per sumber.
+
 ## [1.1.1] — 2026-12-16
 
 ### Diubah

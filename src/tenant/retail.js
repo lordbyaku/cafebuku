@@ -161,34 +161,16 @@ export function registerRetail(router) {
 
     router.on('GET', '/products/code', t => ({ code: nextInternalCode(t) }));
 
-    // ---------------------------------------------------------------- cari data buku dari ISBN (Open Library, cadangan Google Books)
+    // ---------------------------------------------------------------- cari data buku dari ISBN
+    // Sumber dicari bersamaan: Open Library, Perpusnas ISBN (penerbit Indonesia 978602/978623),
+    // OneSearch Indonesia (katalog perpustakaan), Google Books (hanya bila GOOGLE_BOOKS_KEY diisi).
     router.on('GET', '/products/lookup', async (t, req, a, p, url) => {
         requirePerm(a, 'inventory');
         const isbn = Retail.isbn13(url.searchParams.get('isbn'));
         if (!isbn) throw bad('ISBN tidak valid');
         const existing = t.db.one('SELECT id, name FROM products WHERE isbn = ? OR barcode = ?', isbn, isbn);
-        const out = { isbn, found: false, existing };
-        const get = async u => { try { const r = await fetch(u, { headers: { accept: 'application/json', 'user-agent': 'ReLaPOS-Buku/1.0' }, cf: { cacheTtl: 86400 } }); return r.ok ? await r.json() : null; } catch { return null; } };
-        const ol = await get(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
-        const b = ol && ol['ISBN:' + isbn];
-        if (b) {
-            Object.assign(out, {
-                found: true, source: 'Open Library', name: [b.title, b.subtitle].filter(Boolean).join(': ').slice(0, 160),
-                author: (b.authors || []).map(x => x.name).join(', ').slice(0, 160), publisher: ((b.publishers || [])[0] || {}).name || '',
-                year: Number(String(b.publish_date || '').match(/\d{4}/)?.[0]) || null, pages: b.number_of_pages || null, cover: b.cover ? b.cover.medium || b.cover.small : null
-            });
-        } else {
-            const g = await get(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-            const v = g && g.items && g.items[0] && g.items[0].volumeInfo;
-            if (v) Object.assign(out, {
-                found: true, source: 'Google Books', name: [v.title, v.subtitle].filter(Boolean).join(': ').slice(0, 160), author: (v.authors || []).join(', ').slice(0, 160),
-                publisher: v.publisher || '', year: Number(String(v.publishedDate || '').slice(0, 4)) || null, pages: v.pageCount || null, language: v.language || '',
-                description: String(v.description || '').slice(0, 1000), cover: v.imageLinks ? (v.imageLinks.thumbnail || '').replace('http://', 'https://') : null
-            });
-        }
-        return out;
+        return { isbn, existing, ...(await lookupIsbn(isbn, t.env)) };
     });
-
 
     router.on('GET', '/products/:id', (t, req, a, p) => {
         const prod = t.db.one('SELECT * FROM products WHERE id = ?', Number(p.id));
@@ -404,4 +386,89 @@ export function registerRetail(router) {
             ${base} ORDER BY ${filter === 'low' ? 'qty ASC, p.name' : 'p.name'} LIMIT ? OFFSET ?`, ...args, limit, (page - 1) * limit);
         return { items: rows.map(r => ({ ...r, min: r.min_stock ?? r.cat_min, value: r.ownership === 'owned' ? Math.round(Math.max(0, r.qty) * r.cost) : 0 })), total, page, limit, sum };
     });
+}
+
+
+// ==================================================================== pencarian ISBN multi-sumber
+const UA = { 'user-agent': 'ReLaPOS-Buku/1.0 (katalog toko buku)' };
+async function fetchSrc(u, type = 'json') {
+    try {
+        const r = await fetch(u, { headers: { ...UA, accept: type === 'json' ? 'application/json' : 'application/rss+xml, text/xml' }, cf: { cacheTtl: 86400 }, signal: AbortSignal.timeout(7000) });
+        if (!r.ok) return null;
+        return type === 'json' ? await r.json() : await r.text();
+    } catch { return null; }
+}
+const clip = (v, n = 160) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+const yearOf = v => { const y = Number(String(v || '').match(/(1[5-9]|20)\d{2}/)?.[0]); return y || null; };
+function tidyTitle(v) {
+    let x = clip(v).replace(/^\(e\)\s*/i, '').replace(/\s*\/\s*$/, '');
+    if (x && x === x.toUpperCase()) x = x.toLowerCase();
+    return x ? x[0].toUpperCase() + x.slice(1) : '';
+}
+const normKey = v => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2);
+const sameBook = (x, y) => { const A = normKey(x), B = new Set(normKey(y)); return !A.length || !B.size || A.some(w => B.has(w)); };
+const unxml = v => String(v || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").trim();
+
+async function srcOpenLibrary(isbn) {
+    const j = await fetchSrc(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
+    const b = j && j['ISBN:' + isbn];
+    if (!b) return null;
+    return {
+        source: 'Open Library', name: clip([b.title, b.subtitle].filter(Boolean).join(': ')), author: clip((b.authors || []).map(x => x.name).join(', ')),
+        publisher: ((b.publishers || [])[0] || {}).name || '', year: yearOf(b.publish_date), pages: b.number_of_pages || null, cover: b.cover ? b.cover.medium || b.cover.small : null
+    };
+}
+async function srcPerpusnas(isbn) {
+    const j = await fetchSrc(`https://isbn.perpusnas.go.id/landing_page/serverside_search2?search=${isbn}&filter_by=code&length=1`);
+    const d = j && Array.isArray(j.data) && j.data.find(x => String(x.code || '').replace(/\D/g, '') === isbn);
+    if (!d) return null;
+    return {
+        source: 'Perpusnas', name: tidyTitle(String(d.title || '').split(' : ')[0]), author: clip(String(d.kepeng || '').split(' ; ')[0]),
+        publisher: clip(d.nama_penerbit), year: yearOf(d.tahun_terbit), pages: Number(d.jml_hlm) || null
+    };
+}
+async function srcOneSearch(isbn) {
+    const x = await fetchSrc(`https://onesearch.id/Search/Results?lookfor=${isbn}&type=ISN&view=rss&limit=5`, 'xml');
+    if (!x) return null;
+    const tag = (it, n) => unxml((it.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`)) || [])[1]);
+    const items = [...x.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => ({ title: tag(m[1], 'title'), author: tag(m[1], 'dc:creator') || tag(m[1], 'author'), date: tag(m[1], 'dc:date') }))
+        .filter(i => i.title);
+    if (!items.length) return null;
+    // pilih entri paling rapi: bukan e-book "(e)", nama pengarang lengkap, huruf tidak kapital semua
+    const score = i => (/^\(e\)/i.test(i.title) ? 0 : 2) + (/\s/.test(i.author) ? 2 : 0) + (i.title !== i.title.toUpperCase() ? 1 : 0);
+    const best = items.sort((p, q) => score(q) - score(p))[0];
+    let author = clip(best.author.replace(/,?\s*\d{4}-?\d*\.?$/, ''));
+    const inv = author.match(/^([^,]+),\s*(.+)$/); // "Fuadi, A." -> "A. Fuadi"
+    if (inv) author = `${inv[2]} ${inv[1]}`.trim();
+    return { source: 'OneSearch', name: tidyTitle(best.title), author, publisher: '', year: yearOf(best.date) };
+}
+async function srcGoogle(isbn, key) {
+    if (!key) return null;
+    const j = await fetchSrc(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&key=${encodeURIComponent(key)}`);
+    const v = j && j.items && j.items[0] && j.items[0].volumeInfo;
+    if (!v) return null;
+    return {
+        source: 'Google Books', name: clip([v.title, v.subtitle].filter(Boolean).join(': ')), author: clip((v.authors || []).join(', ')), publisher: v.publisher || '',
+        year: yearOf(v.publishedDate), pages: v.pageCount || null, language: v.language || '', description: clip(v.description, 1000),
+        cover: v.imageLinks ? (v.imageLinks.thumbnail || '').replace('http://', 'https://') : null
+    };
+}
+
+export async function lookupIsbn(isbn, env = {}) {
+    const [ol, pn, os, gb] = await Promise.all([srcOpenLibrary(isbn), srcPerpusnas(isbn), srcOneSearch(isbn), srcGoogle(isbn, env.GOOGLE_BOOKS_KEY)]);
+    // judul & pengarang: katalog (Open Library / Google / OneSearch) didahulukan; data Perpusnas kadang
+    // salah judul, jadi Perpusnas dipakai untuk penerbit/tahun hanya bila judulnya cocok.
+    const head = ol || gb || os || pn;
+    if (!head) return { found: false };
+    const agree = r => r && sameBook(r.name, head.name);
+    const pick = (k, ...src) => { for (const r of src) if (agree(r) && r[k]) return r[k]; return k === 'year' || k === 'pages' || k === 'cover' ? null : ''; };
+    const used = [];
+    const out = {
+        found: true, name: head.name, author: pick('author', head, ol, gb, os, pn),
+        publisher: pick('publisher', pn, gb, ol), year: pick('year', pn, gb, ol, os), pages: pick('pages', gb, ol, pn),
+        language: pick('language', gb), description: pick('description', gb), cover: pick('cover', gb, ol)
+    };
+    for (const r of [ol, gb, pn, os]) if (agree(r) && !used.includes(r.source)) used.push(r.source);
+    out.source = used.join(' + ');
+    return out;
 }

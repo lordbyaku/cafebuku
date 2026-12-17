@@ -12,7 +12,7 @@ Dokumen: [CHANGELOG.md](CHANGELOG.md) · PRD awal: `PRD OmniShelf POS — …md`
 | Area | Isi |
 |---|---|
 | **Outlet & departemen** | Tiap outlet memilih *Toko buku & ritel* dan/atau *Kafe*. Outlet gabungan menjual keduanya dalam satu bill; cabang khusus buku tidak menampilkan menu kafe/meja. |
-| **Katalog buku** | 10.000+ judul (diuji), data bibliografi, buku & ATK/merch, harga per outlet, harga coret, rak, stok minimum; isi otomatis dari ISBN (Open Library/Google Books); impor Excel bertahap; label barcode EAN-13 (A4/roll). |
+| **Katalog buku** | 10.000+ judul (diuji), data bibliografi, buku & ATK/merch, harga per outlet, harga coret, rak, stok minimum; isi otomatis dari ISBN (Open Library + Perpusnas ISBN + OneSearch Indonesia; Google Books opsional dengan secret `GOOGLE_BOOKS_KEY`); impor Excel bertahap; label barcode EAN-13 (A4/roll). |
 | **Kasir** | Scan barcode/ISBN (pemindai keyboard), katalog tersimpan di tablet (IndexedDB, sinkron delta) sehingga cari & jual tetap jalan offline; cek stok cabang lain; retur sebagian & tukar barang (kode kredit RET…); struk dengan harga coret & rincian Buku/Kafe. |
 | **Pajak per departemen** | Kafe: PBJT/PB1 + service. Buku: bebas pajak; pajak ritel (mis. PPN) hanya untuk barang bertanda kena pajak. |
 | **Stok & pembelian** | PO → penerimaan sebagian → HPP rata-rata tertimbang & hutang supplier (jatuh tempo); retur ke supplier (nota kredit); transfer antar cabang (Dikirim → Diterima, selisih tercatat); stok opname scan per rak/kategori; penyesuaian; kartu stok. |

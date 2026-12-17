@@ -173,9 +173,9 @@ BO.page('books', {
                 const r = await API.get('/t/products/lookup?isbn=' + encodeURIComponent(isbn));
                 form.elements.isbn.value = r.isbn;
                 if (r.existing && (isNew || r.existing.id !== p.id)) toast(`ISBN ini sudah ada: "${r.existing.name}"`, 'error', 5000);
-                if (!r.found) return toast('Data buku tidak ditemukan di Open Library / Google Books — isi manual', 'info', 4000);
+                if (!r.found) return toast('Data buku tidak ditemukan di Open Library, Perpusnas, maupun OneSearch — isi manual', 'info', 5000);
                 for (const k of ['name', 'author', 'publisher', 'year', 'language', 'description']) if (r[k] && form.elements[k] && !form.elements[k].value) form.elements[k].value = r[k];
-                toast('Terisi dari ' + r.source, 'success');
+                toast('Terisi dari ' + r.source + ' — periksa kembali sebelum menyimpan', 'success', 4000);
             } catch (e) { errorDialog(e); } finally { b.disabled = false; }
         };
     },
