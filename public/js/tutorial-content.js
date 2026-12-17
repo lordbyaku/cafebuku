@@ -773,20 +773,58 @@
                 {
                     title: 'Konsinyasi (buku titipan)', html: `
                     ${where('Back Office → Konsinyasi')}
-                    <p>Supplier penitip harus berjenis <b>Konsinyasi</b> atau <b>Keduanya</b> (Stok & Pembelian → Supplier). Atur skema di data supplier (bisa ditimpa per judul):</p>
-                    ${table(['Skema', 'Hak supplier per penjualan'], [
-                        ['Bagi hasil % omzet', 'persen × penjualan (mis. 70%)'],
-                        ['Fee tetap toko per unit', 'penjualan − (fee toko × jumlah)'],
-                        ['Harga titip nett', 'harga nett × jumlah']
+                    <p><b>Konsinyasi = buku titipan.</b> Buku tetap milik penitip (penulis, penerbit kecil, komunitas). Toko tidak membayar di depan dan <b>tidak ada hutang</b> saat buku datang; toko membayar penitip <b>setelah buku laku</b>, sesuai kesepakatan bagi hasil.</p>
+                    <h4 class="font-bold mt-4 mb-1">Alur</h4>
+                    <ol class="list-decimal pl-5 space-y-1">
+                        <li><b>Buku datang</b> — Stok & Pembelian → <i>Penerimaan</i>, kepemilikan <b>Konsinyasi</b>, pilih penitip. Stok bertambah, tanpa tagihan.</li>
+                        <li><b>Terjual di kasir</b> — setiap penjualan otomatis dibagi: <b>hak penitip</b> dan <b>komisi toko</b> (komisi = pendapatan departemen Buku).</li>
+                        <li><b>Rekap</b> — Back Office → <i>Konsinyasi</i>: per penitip, eksemplar terjual & hak yang belum dibayar.</li>
+                        <li><b>Bayar penitip (settlement)</b> — mis. sebulan sekali: <b>Settle</b> → pilih "sampai tanggal" → cetak laporan → transfer → <b>Tandai dibayar</b>.</li>
+                        <li><b>Tidak laku</b> — kembalikan lewat <b>Stok titipan → Tarik</b> (lihat di bawah).</li>
+                    </ol>
+                    <p class="mt-3">Penitip harus berjenis <b>Konsinyasi</b> atau <b>Keduanya</b> (Stok & Pembelian → Supplier). Skema diisi di data <b>penitip</b> (berlaku untuk semua bukunya) dan boleh <b>ditimpa per judul</b> bila satu judul punya kesepakatan berbeda.</p>
+                    <h4 class="font-bold mt-4 mb-1">Tiga skema bagi hasil</h4>
+                    <p>Contoh: buku dijual <b>Rp100.000</b>, terjual 1 eksemplar, tanpa diskon.</p>
+                    ${table(['Skema', 'Kesepakatan', 'Rumus hak penitip', 'Hak penitip', 'Komisi toko'], [
+                        ['<b>Bagi hasil % omzet</b>', '"Penitip dapat 70% dari harga jual"', 'persen × harga × jumlah', '70% × 100.000 = <b>Rp70.000</b>', '<b>Rp30.000</b>'],
+                        ['<b>Fee tetap toko per unit</b>', '"Toko ambil Rp25.000 per buku laku"', '(harga − fee toko) × jumlah', '100.000 − 25.000 = <b>Rp75.000</b>', '<b>Rp25.000</b>'],
+                        ['<b>Harga titip nett</b>', '"Penitip minta Rp60.000 per buku, toko bebas pasang harga"', 'harga nett × jumlah', '<b>Rp60.000</b> (tetap)', '<b>Rp40.000</b>']
                     ])}
-                    <p>Hak supplier dicatat setiap penjualan; retur/refund pelanggan otomatis menguranginya. Buat <b>Settlement</b> per supplier sampai tanggal tertentu, cetak laporannya, lalu <b>Tandai dibayar</b>.</p>
+                    ${tip('Memilih skema: <b>% omzet</b> paling umum untuk penulis indie & penerbit kecil · <b>fee tetap</b> bila harga bervariasi tetapi toko ingin untung pasti per buku · <b>harga nett</b> bila penitip hanya peduli menerima jumlah tetap — selisih harga jual menjadi milik toko.')}
+                    <h4 class="font-bold mt-4 mb-1">Kalau ada diskon — siapa yang menanggung?</h4>
+                    <p>Diatur di data penitip, kolom <i>Diskon kasir pada buku titipan</i>. Contoh: buku Rp100.000 diskon 10% → pembeli bayar <b>Rp90.000</b>, skema 70% omzet.</p>
+                    ${table(['Pilihan', 'Artinya', 'Hak penitip', 'Komisi toko'], [
+                        ['<b>Diskon ditanggung toko</b> (bawaan)', 'Penitip tetap dihitung dari harga normal', '70% × 100.000 = <b>Rp70.000</b>', '90.000 − 70.000 = <b>Rp20.000</b>'],
+                        ['<b>Diskon dibagi proporsional</b>', 'Penitip ikut menanggung diskon', '70% × 90.000 = <b>Rp63.000</b>', '<b>Rp27.000</b>']
+                    ])}
+                    <p>Pada <b>fee tetap</b>, pilihan yang sama berlaku: hak penitip dihitung dari harga normal (ditanggung toko) atau dari harga setelah diskon (proporsional). Pada <b>harga nett</b>, hak penitip <b>selalu tetap</b> berapa pun diskonnya — seluruh diskon ditanggung toko.</p>
+                    ${warn('Diskon besar pada buku berskema harga nett bisa membuat komisi toko nol atau minus. Contoh: buku Rp100.000 harga nett Rp60.000 didiskon 40% → pembeli bayar Rp60.000 → komisi toko Rp0. Periksa skema titipan sebelum membuat Promo harga per penerbit/kategori.')}
+                    <h4 class="font-bold mt-4 mb-1">Yang terjadi otomatis</h4>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><b>Hak dicatat saat buku terjual</b> dengan skema yang berlaku saat itu. Mengubah kesepakatan (mis. 70% → 65%) <b>tidak</b> mengubah penjualan yang sudah terjadi.</li>
+                        <li><b>Retur/refund pelanggan</b> otomatis <b>mengurangi</b> hak penitip sebesar buku yang dikembalikan.</li>
+                        <li><b>Laba-Rugi Buku</b>: hak penitip tercatat sebagai biaya, komisi toko sebagai keuntungan. Buku titipan <b>bukan aset</b> toko (tidak masuk nilai persediaan milik sendiri).</li>
+                        <li><b>Settlement</b> menggabungkan penjualan <b>semua cabang</b> — hanya pemilik / akun dengan akses semua outlet. Semua rupiah dibulatkan; hak penitip + komisi toko selalu persis sama dengan penjualan neto.</li>
+                    </ul>
+                    <h4 class="font-bold mt-4 mb-1">Contoh satu bulan</h4>
+                    <p>Penitip <i>Kolektif Zine</i>, zine Rp30.000, skema 70% omzet, diskon ditanggung toko (hak penitip Rp21.000 per eksemplar):</p>
+                    ${table(['Kejadian', 'Hak penitip', 'Komisi toko'], [
+                        ['5 zine terjual harga normal', '5 × 21.000 = Rp105.000', '5 × 9.000 = Rp45.000'],
+                        ['1 zine diretur pelanggan', '−Rp21.000', '−Rp9.000'],
+                        ['2 zine terjual diskon 10% (pembeli bayar Rp27.000)', '2 × 21.000 = Rp42.000', '2 × 6.000 = Rp12.000'],
+                        ['<b>Total saat settlement</b>', '<b>Rp126.000</b>', '<b>Rp48.000</b>']
+                    ])}
+                    <p>Sisa zine yang tidak laku dikembalikan lewat Stok titipan → Tarik — tidak mengubah jumlah yang dibayar, karena yang dibayar hanya buku yang terjual.</p>
                     <p><b>Tarik titipan yang tidak laku</b>: di baris penitip klik <b>Stok titipan</b> → pilih cabang. Tabel menampilkan per judul: Masuk, Terjual, Ditarik, Lain (transfer/opname), dan Sisa. Isi kolom <b>Tarik</b> (atau <i>Isi semua sisa</i>), lalu <b>Tarik & cetak tanda terima</b> — minta penitip menandatangani tanda terimanya. Centang <b>Akhiri titipan</b> bila kerja sama selesai: judul yang stoknya habis di semua cabang dinonaktifkan (riwayat & laporan tetap ada).</p>
                     <p>Menarik titipan <b>tidak</b> menghapus hak penitip atas buku yang sudah terjual — tetap buat settlement-nya. Penitip yang bukunya belum ada yang terjual tetap muncul di daftar selama stok titipannya masih ada di toko.</p>`
                 }
             ],
             quiz: [
                 { q: 'Cabang menerima 18 dari 20 buku yang dikirim. Yang dilakukan cabang tujuan…', o: ['Terima dengan jumlah 18', 'Buat pembelian 18', 'Batalkan transfer'], a: 0, e: 'Isi jumlah yang benar-benar datang; selisih 2 tercatat sebagai kekurangan kiriman.' },
-                { q: 'Buku titipan terjual Rp 100.000 dengan skema bagi hasil 70%. Hak supplier…', o: ['Rp 30.000', 'Rp 70.000', 'Rp 100.000'], a: 1, e: '70% × Rp 100.000 = Rp 70.000; komisi toko Rp 30.000.' }
+                { q: 'Buku titipan terjual Rp 100.000 dengan skema bagi hasil 70%. Hak supplier…', o: ['Rp 30.000', 'Rp 70.000', 'Rp 100.000'], a: 1, e: '70% × Rp 100.000 = Rp 70.000; komisi toko Rp 30.000.' },
+                { q: 'Skema fee tetap toko Rp25.000 per unit. Buku Rp100.000 terjual 2 eksemplar tanpa diskon. Hak penitip…', o: ['Rp 50.000', 'Rp 150.000', 'Rp 175.000'], a: 1, e: '(100.000 − 25.000) × 2 = Rp 150.000; komisi toko Rp 50.000.' },
+                { q: 'Skema 70% omzet, diskon ditanggung toko. Buku Rp100.000 didiskon 10%. Komisi toko…', o: ['Rp 20.000', 'Rp 27.000', 'Rp 30.000'], a: 0, e: 'Hak penitip tetap 70% × 100.000 = Rp 70.000; pembeli bayar Rp 90.000 → komisi toko Rp 20.000.' },
+                { q: 'Kesepakatan diubah dari 70% menjadi 65% hari ini. Penjualan minggu lalu yang belum di-settle dihitung…', o: ['70% (skema saat terjual)', '65% (skema baru)', 'Rata-rata keduanya'], a: 0, e: 'Hak dicatat saat buku terjual dengan skema yang berlaku saat itu.' }
             ]
         },
 

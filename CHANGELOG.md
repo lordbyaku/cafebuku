@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.2] — 2026-12-17
+### Dokumentasi
+- **Panduan → Toko Buku → Konsinyasi (buku titipan)** diperluas: alur titipan (datang → terjual → rekap → settlement → tarik), tabel tiga skema bagi hasil dengan rumus & contoh angka, siapa yang menanggung diskon (ditanggung toko vs proporsional; harga nett selalu tetap), peringatan diskon besar pada harga nett, hal-hal otomatis (skema saat terjual, retur mengurangi hak, laba-rugi, settlement semua cabang), dan contoh rekap satu bulan. Semua angka contoh diverifikasi dengan mesin hitung aplikasi. Tiga soal kuis baru.
+
 ## [1.2.1] — 2026-12-17
 Audit ulang penuh (kode toko buku, keuangan, retur, deposit, multi-cabang) mencari celah sejenis "data ada tetapi tidak terlihat/tidak tertangani".
 
