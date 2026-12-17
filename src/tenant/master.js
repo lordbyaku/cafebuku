@@ -59,13 +59,13 @@ export function pendingBalances(t, outletId = null) {
         preorder: t.db.val(`SELECT COUNT(*) FROM preorders WHERE status IN ('open','ready')${o}`) || 0,
         // voucher kedaluwarsa tidak bisa dipakai lagi → bukan alasan menahan menu
         giftcard: t.db.val("SELECT COUNT(*) FROM gift_cards WHERE status = 'active' AND balance > 0 AND (expires_on IS NULL OR expires_on >= ?)", businessDate(Date.now(), 420, 0)) || 0,
-        // hak penitip belum dibayar ATAU buku titipan masih ada di rak (perlu dijual/ditarik)
-        consign: (t.db.val("SELECT COUNT(*) FROM consign_ledger WHERE status = 'pending'") || 0)
-            + (t.db.val("SELECT COUNT(*) FROM product_stock s JOIN products p ON p.id = s.product_id WHERE p.ownership = 'consign' AND s.qty > 0") || 0)
+        // hak penitip belum dibayar ATAU buku titipan masih ada di rak (perlu dijual/ditarik) — 0/1, dibaca lewat indeks parsial
+        consign: (t.db.val("SELECT EXISTS (SELECT 1 FROM consign_ledger WHERE status = 'pending')") || 0)
+            || (t.db.val("SELECT EXISTS (SELECT 1 FROM products p JOIN product_stock s ON s.product_id = p.id WHERE p.ownership = 'consign' AND s.qty > 0)") || 0)
     };
 }
-const posMethods = (t, outlet) => {
-    const f = features(t), pend = pendingBalances(t, outlet.id);
+const posMethods = (t, outlet, pend = pendingBalances(t, outlet.id)) => {
+    const f = features(t);
     return paymentMethods(t).filter(m => m.active && (m.code !== 'voucher' || f.giftcard || pend.giftcard) && (m.code !== 'deposit' || ((f.preorder || pend.preorder) && outlet.has_books)) && (m.code !== 'exchange' || outlet.has_books));
 };
 export const settings = t => ({ ...DEFAULT_SETTINGS, ...t.db.getMeta('settings', {}) });
@@ -465,6 +465,7 @@ function bootstrap(t, a, outletId) {
         .map(s => ({ id: s.id, name: s.name, role: s.role, pin_check: s.pin_check || null, perms: staffPerms(s) }));
     const openOrders = t.db.all("SELECT data FROM orders WHERE outlet_id = ? AND status = 'open' ORDER BY opened_at", outletId).map(r => JSON.parse(r.data));
     const openShift = a.kind === 'device' ? t.db.one("SELECT * FROM shifts WHERE device_id = ? AND status = 'open' ORDER BY opened_at DESC", a.device_id) : null;
+    const pending = pendingBalances(t, outletId);
     return {
         server_time: now(),
         business_date: today,
@@ -472,7 +473,7 @@ function bootstrap(t, a, outletId) {
         license: a.lic,
         outlet,
         channels: channels(t).filter(c => c.active),
-        payment_methods: posMethods(t, outlet),
+        payment_methods: posMethods(t, outlet, pending),
         settings: settings(t),
         categories: outlet.has_cafe ? t.db.all('SELECT * FROM categories WHERE is_active = 1 ORDER BY sort, name') : [],
         // Toko Buku: katalog lengkap disinkron terpisah (/catalog) ke IndexedDB tablet
@@ -488,7 +489,7 @@ function bootstrap(t, a, outletId) {
         tables: t.db.all('SELECT * FROM tables WHERE outlet_id = ? AND is_active = 1 ORDER BY sort, name', outletId),
         staff,
         promos: activePromos(t, outletId),
-        pending: pendingBalances(t, outletId),
+        pending,
         open_orders: openOrders,
         open_shift: openShift,
         features: features(t),

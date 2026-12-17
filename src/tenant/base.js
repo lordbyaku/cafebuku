@@ -2,6 +2,27 @@ import { HttpError, forbidden, bad } from '../lib/http.js';
 import '../../public/js/shared/features.js';
 import { ROLE_PERMS } from './schema.js';
 
+/**
+ * Stempel perubahan katalog & stok — murah (indeks updated_at, 1 baris per outlet).
+ * Berubah setiap produk diubah atau stok/harga outlet bergeser.
+ */
+export function stockStamp(t) {
+    let s = String(t.db.val('SELECT MAX(updated_at) FROM products') || 0);
+    for (const o of t.db.all('SELECT id FROM outlets')) s += ':' + (t.db.val('SELECT MAX(updated_at) FROM product_stock WHERE outlet_id = ?', o.id) || 0);
+    return s;
+}
+/** Cache di memori Durable Object: hasil dipakai ulang selama stempel sama (hemat kuota baca baris). */
+export function memo(t, key, stamp, fn) {
+    if (!t._memo) t._memo = new Map();
+    const hit = t._memo.get(key);
+    if (hit && hit.stamp === stamp) return hit.v;
+    const v = fn();
+    t._memo.delete(key);
+    t._memo.set(key, { stamp, v });
+    if (t._memo.size > 200) t._memo.delete(t._memo.keys().next().value);
+    return v;
+}
+
 /** Pembungkus SQLite Durable Object. */
 export class DB {
     constructor(sql) { this.sql = sql; this.cursors = null; }

@@ -3,7 +3,7 @@ import '../../public/js/shared/retail.js';
 import { bad, notFound, readJson, json, forbidden } from '../lib/http.js';
 import { pick } from '../lib/validate.js';
 import { businessDate } from '../lib/time.js';
-import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, can, features, requireFeature } from './base.js';
+import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, can, features, requireFeature, memo, stockStamp } from './base.js';
 import { getOutlet, audit } from './master.js';
 import { moveStock, receiveCost, chunked, inList, priceRules, checkSupplierKind, supplierAllows } from './retail-core.js';
 
@@ -105,7 +105,7 @@ export function registerRetail(router) {
         const products = new Map(chunked(ids, part => t.db.all(`SELECT * FROM products WHERE id IN (${inList(part.length)})`, ...part)).map(x => [x.id, x]));
         const stock = new Map(chunked(ids, part => t.db.all(`SELECT * FROM product_stock WHERE outlet_id = ? AND product_id IN (${inList(part.length)})`, outletId, ...part)).map(x => [x.product_id, x]));
         const items = ids.map(id => products.get(id)).filter(Boolean).map(x => catalogRow(x, stock.get(x.id)));
-        return { items, next: take.length ? take[take.length - 1].u : since, done, server_time: now(), total: t.db.val('SELECT COUNT(*) FROM products WHERE is_active = 1') };
+        return { items, next: take.length ? take[take.length - 1].u : since, done, server_time: now(), ...(since ? {} : { total: t.db.val('SELECT COUNT(*) FROM products WHERE is_active = 1') }) };
     });
 
     // Stok satu judul di semua outlet (cek stok cabang lain dari kasir)
@@ -147,7 +147,7 @@ export function registerRetail(router) {
         const sort = sorts[q.get('sort')] || 'p.name';
         const limit = Math.min(200, Math.max(1, Number(q.get('limit') || 50)));
         const page = Math.max(1, Number(q.get('page') || 1));
-        const total = t.db.val(`SELECT COUNT(*) FROM products p ${W}`, ...args);
+        const total = memo(t, 'pcount|' + W + '|' + JSON.stringify(args), stockStamp(t), () => t.db.val(`SELECT COUNT(*) FROM products p ${W}`, ...args));
         const rows = t.db.all(`SELECT p.*, COALESCE(${stockExpr}, 0) AS stock FROM products p ${W} ORDER BY ${sort} LIMIT ? OFFSET ?`, ...stockArgs, ...args, limit, (page - 1) * limit);
         if (!can(a, 'inventory')) for (const r of rows) delete r.cost; // harga beli hanya untuk yang berwenang
         return { items: rows, total, page, limit };
@@ -156,7 +156,7 @@ export function registerRetail(router) {
     // Daftar penerbit/pengarang (saran isian & filter)
     router.on('GET', '/products/facets', (t, req, a, p, url) => {
         const f = url.searchParams.get('field') === 'author' ? 'author' : 'publisher';
-        return { items: t.db.all(`SELECT ${f} AS name, COUNT(*) AS n FROM products WHERE ${f} != '' AND is_active = 1 GROUP BY ${f} ORDER BY n DESC LIMIT 500`) };
+        return { items: memo(t, 'facets|' + f, String(t.db.val('SELECT MAX(updated_at) FROM products') || 0), () => t.db.all(`SELECT ${f} AS name, COUNT(*) AS n FROM products WHERE ${f} != '' AND is_active = 1 GROUP BY ${f} ORDER BY n DESC LIMIT 500`)) };
     });
 
     router.on('GET', '/products/code', t => ({ code: nextInternalCode(t) }));
@@ -385,8 +385,10 @@ export function registerRetail(router) {
         const limit = Math.min(500, Number(url.searchParams.get('limit') || 100)), page = Math.max(1, Number(url.searchParams.get('page') || 1));
         const W = 'WHERE ' + where.join(' AND ');
         const base = `FROM products p LEFT JOIN product_stock s ON s.product_id = p.id AND s.outlet_id = ? ${W}`;
-        const total = t.db.val(`SELECT COUNT(*) ${base}`, ...args);
-        const sum = t.db.one(`SELECT COALESCE(SUM(MAX(COALESCE(s.qty, 0), 0)), 0) AS qty, COALESCE(SUM(MAX(COALESCE(s.qty, 0), 0) * CASE WHEN p.ownership = 'owned' THEN p.cost ELSE 0 END), 0) AS value ${base}`, ...args);
+        const { total, sum } = memo(t, 'bstock|' + base + '|' + JSON.stringify(args), stockStamp(t), () => ({
+            total: t.db.val(`SELECT COUNT(*) ${base}`, ...args),
+            sum: t.db.one(`SELECT COALESCE(SUM(MAX(COALESCE(s.qty, 0), 0)), 0) AS qty, COALESCE(SUM(MAX(COALESCE(s.qty, 0), 0) * CASE WHEN p.ownership = 'owned' THEN p.cost ELSE 0 END), 0) AS value ${base}`, ...args)
+        }));
         const rows = t.db.all(`SELECT p.id, p.name, p.author, p.publisher, p.barcode, p.category_id, p.price, p.cost, p.ownership, p.min_stock AS cat_min, COALESCE(s.qty, 0) AS qty, s.price AS outlet_price, s.shelf, s.min_stock, s.last_sold_at, s.last_in_at
             ${base} ORDER BY ${filter === 'low' ? 'qty ASC, p.name' : 'p.name'} LIMIT ? OFFSET ?`, ...args, limit, (page - 1) * limit);
         return { items: rows.map(r => ({ ...r, min: r.min_stock ?? r.cat_min, value: r.ownership === 'owned' ? Math.round(Math.max(0, r.qty) * r.cost) : 0 })), total, page, limit, sum };

@@ -61,7 +61,7 @@ npm run scenarios
 ```
 Data demo (Toko Utama buku+kafe, Cabang 1 buku saja, 10.000+ judul, transaksi harian): `node scripts/demo-buku.mjs http://localhost:8787` — akun demo ditulis ke `.demo-buku.md` (tidak ikut git).
 
-Data demo di **situs live** sebagai **usaha demo terpisah** (usaha asli tidak tersentuh): `node scripts/demo-buku.mjs https://buku.kebabdotcom.id --live`. Skrip meminta email & password **admin** di terminal (password tidak ditampilkan/disimpan), membuat usaha *Demo Toko Buku & Kafe Aksara* lewat Superadmin, lalu mengisi katalog, staff, dan transaksi 1 Desember s/d hari ini. Akun pemilik demo (password sementara) & PIN ditulis ke `.demo-buku-live.md` (tidak ikut git). Nonaktifkan usaha demo dari Superadmin → usaha → Ubah bila tidak dipakai lagi.
+Data demo di **situs live** (hanya untuk akun **Workers Paid** — lihat *Kuota Cloudflare*) sebagai **usaha demo terpisah** (usaha asli tidak tersentuh): `node scripts/demo-buku.mjs https://buku.kebabdotcom.id --live`. Skrip meminta email & password **admin** di terminal (password tidak ditampilkan/disimpan), membuat usaha *Demo Toko Buku & Kafe Aksara* lewat Superadmin, lalu mengisi katalog, staff, dan transaksi 1 Desember s/d hari ini. Akun pemilik demo (password sementara) & PIN ditulis ke `.demo-buku-live.md` (tidak ikut git). Nonaktifkan usaha demo dari Superadmin → usaha → Ubah bila tidak dipakai lagi.
 
 ## Deploy ke Cloudflare
 1. `npx wrangler login`
@@ -112,6 +112,12 @@ Pilihan B — Resend: `npx wrangler secret put RESEND_API_KEY` + isi `MAIL_FROM`
 - Persetujuan manager (void, diskon besar, refund) selalu diverifikasi server. Saat offline, tablet mengenkripsi PIN manager dengan kunci publik tenant (RSA-OAEP); server membuka & memverifikasi PIN saat sinkron. Bukti terikat ke satu transaksi, tidak bisa dipakai ulang; tebakan salah ikut terkunci 5×.
 - Tablet tidak pernah menerima hash PIN server, hanya verifier terpisah (`pin_check`). Staff lama mendapat verifier setelah login online sekali (sebelum itu login offline belum tersedia untuk staff tersebut).
 - Audit menandai persetujuan offline (`approval_offline`).
+
+## Kuota Cloudflare (paket gratis vs Workers Paid)
+Semua data usaha disimpan di Durable Objects (SQLite). Paket **gratis** membatasi pembacaan **±5 juta baris per hari untuk seluruh akun** (reset 00.00 UTC = 07.00 WIB). Bila habis, semua permintaan gagal dengan error 500 *"Exceeded allowed rows read in Durable Objects free tier"* (terlihat di Superadmin → Sistem) sampai kuota reset — data tetap aman.
+- Untuk pemakaian harian dengan katalog 10.000+ judul dan beberapa tablet, gunakan **Workers Paid (US$5/bulan, 25 miliar baris/bulan)**.
+- **Jangan** menjalankan `scripts/demo-buku.mjs --live` di akun paket gratis — pengisian 10.000 judul + ribuan transaksi menghabiskan kuota harian.
+- Aplikasi dirancang hemat baca (v1.2.4): sinkron katalog tablet tiap 2 menit hanya membaca baris yang berubah, cek saldo/titipan memakai indeks parsial, dan hitungan total katalog/stok/nilai persediaan di-cache di memori Durable Object sampai katalog atau stok berubah. Ukur sendiri dengan `DEBUG_METRICS=1` di `.dev.vars` → header `x-rows-read` di setiap respons `/api/t/...`.
 
 ## Pemantauan
 Superadmin → **Sistem**: error server 24 jam/7 hari, endpoint yang paling sering error, status email/backup/AI. Cron harian 08:00 WIB membersihkan log lama dan mengirim ringkasan error ke email superadmin (bila email aktif).

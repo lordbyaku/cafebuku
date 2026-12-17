@@ -13,8 +13,8 @@ export function attentionFor(t, outlets) {
         const today = businessDate(at, o.tz_offset_min, o.day_cutoff_hour);
         const since = addDays(today, -LOOKBACK_DAYS);
         const shifts = t.db.all("SELECT id, staff_name, business_date, opened_at, device_id FROM shifts WHERE outlet_id = ? AND status = 'open' AND business_date < ? ORDER BY opened_at", o.id, today);
-        const orders = t.db.all("SELECT id, order_no, business_date, total, opened_at FROM orders WHERE outlet_id = ? AND status = 'open' AND business_date < ? ORDER BY opened_at LIMIT 20", o.id, today);
-        const orderCount = orders.length < 20 ? orders.length : t.db.val("SELECT COUNT(*) FROM orders WHERE outlet_id = ? AND status = 'open' AND business_date < ?", o.id, today);
+        const orders = t.db.all("SELECT id, order_no, business_date, total, opened_at FROM orders INDEXED BY idx_orders_open WHERE outlet_id = ? AND status = 'open' AND business_date < ? ORDER BY opened_at LIMIT 20", o.id, today);
+        const orderCount = orders.length < 20 ? orders.length : t.db.val("SELECT COUNT(*) FROM orders INDEXED BY idx_orders_open WHERE outlet_id = ? AND status = 'open' AND business_date < ?", o.id, today);
         // Hari yang ada aktivitas (penjualan atau shift) tetapi belum ditutup
         const days = t.db.all(`SELECT d, SUM(trx) AS trx, SUM(total) AS total FROM (
                 SELECT business_date AS d, trx, total FROM sales_daily WHERE outlet_id = ? AND business_date >= ? AND business_date < ?

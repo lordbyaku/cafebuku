@@ -2,7 +2,7 @@
 // laporan ritel (terlaris per judul/penerbit/pengarang/kategori, nilai persediaan, stok lambat, saran pemesanan ulang, konflik stok).
 import { bad, notFound, readJson, json, forbidden } from '../lib/http.js';
 import { addDays, businessDate } from '../lib/time.js';
-import { requirePerm, requireOutlet, scopeOutlets, actorName, requireFeature } from './base.js';
+import { requirePerm, requireOutlet, scopeOutlets, actorName, requireFeature, memo, stockStamp } from './base.js';
 import { getOutlet, audit, settings } from './master.js';
 import { range } from './reports.js';
 import { SCHEMES } from './consign.js';
@@ -114,6 +114,7 @@ export function registerBookFinance(router) {
         const list = want ? [want] : ids;
         if (!list.length) return { items: [], by_outlet: [] };
         const ph = list.join(',');
+        return memo(t, 'invval|' + ph, stockStamp(t), () => {
         const items = t.db.all(`SELECT COALESCE(c.name, '(tanpa kategori)') AS category, p.ownership,
                 COUNT(DISTINCT CASE WHEN s.qty > 0 THEN p.id END) AS titles, COALESCE(SUM(MAX(s.qty, 0)), 0) AS qty,
                 COALESCE(SUM(MAX(s.qty, 0) * p.cost), 0) AS cost_value, COALESCE(SUM(MAX(s.qty, 0) * COALESCE(s.price, p.price)), 0) AS retail_value
@@ -123,6 +124,7 @@ export function registerBookFinance(router) {
                 SUM(CASE WHEN s.qty < 0 THEN 1 ELSE 0 END) AS negative
             FROM product_stock s JOIN products p ON p.id = s.product_id JOIN outlets o ON o.id = s.outlet_id WHERE s.outlet_id IN (${ph}) GROUP BY s.outlet_id, p.ownership`).map(x => ({ ...x, cost_value: Math.round(x.cost_value) }));
         return { items, by_outlet: byOutlet };
+        });
     });
 
     // Stok lambat: ada stok tetapi tidak terjual N hari
@@ -132,10 +134,10 @@ export function registerBookFinance(router) {
         requireOutlet(a, outlet);
         const days = Math.min(730, Math.max(7, Number(url.searchParams.get('days') || 90)));
         const cut = now() - days * 86400000;
-        const rows = t.db.all(`SELECT p.id, p.name, p.author, p.publisher, p.barcode, p.ownership, p.cost, COALESCE(s.price, p.price) AS price, s.qty, s.shelf, s.last_sold_at, s.last_in_at
+        const rows = memo(t, `slow|${outlet}|${days}|${new Date().toISOString().slice(0, 13)}`, stockStamp(t), () => t.db.all(`SELECT p.id, p.name, p.author, p.publisher, p.barcode, p.ownership, p.cost, COALESCE(s.price, p.price) AS price, s.qty, s.shelf, s.last_sold_at, s.last_in_at
             FROM product_stock s JOIN products p ON p.id = s.product_id
             WHERE s.outlet_id = ? AND s.qty > 0 AND COALESCE(s.last_sold_at, 0) < ? AND COALESCE(s.last_in_at, 0) < ?
-            ORDER BY COALESCE(s.last_sold_at, 0), s.qty * p.cost DESC LIMIT 1000`, outlet, cut, cut);
+            ORDER BY COALESCE(s.last_sold_at, 0), s.qty * p.cost DESC LIMIT 1000`, outlet, cut, cut));
         return { days, items: rows.map(x => ({ ...x, value: Math.round(x.qty * (x.ownership === 'owned' ? x.cost : 0)) })) };
     });
 
@@ -191,7 +193,7 @@ export function registerBookFinance(router) {
             FROM consign_ledger l JOIN suppliers s ON s.id = l.supplier_id
             WHERE l.status = 'pending' AND l.settlement_id IS NULL AND l.business_date <= ?${sc} GROUP BY s.id ORDER BY supplier_share DESC`, to);
         // stok titipan yang masih ada di toko
-        const stock = t.db.all(`SELECT p.supplier_id, COUNT(DISTINCT p.id) AS titles, COALESCE(SUM(MAX(st.qty, 0)), 0) AS qty FROM products p JOIN product_stock st ON st.product_id = p.id WHERE p.ownership = 'consign'${scopeSql(a, 'st.outlet_id')} GROUP BY p.supplier_id`);
+        const stock = t.db.all(`SELECT p.supplier_id, COUNT(DISTINCT p.id) AS titles, COALESCE(SUM(MAX(st.qty, 0)), 0) AS qty FROM products p INDEXED BY idx_products_consign JOIN product_stock st ON st.product_id = p.id WHERE p.ownership = 'consign'${scopeSql(a, 'st.outlet_id')} GROUP BY p.supplier_id`);
         const sm = new Map(stock.map(x => [x.supplier_id, x]));
         const items = rows.map(r => ({ ...r, stock: sm.get(r.id) || { titles: 0, qty: 0 } }));
         const seen = new Set(items.map(x => x.id));

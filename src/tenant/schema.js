@@ -634,6 +634,13 @@ export const MIGRATIONS = [
     CREATE INDEX IF NOT EXISTS idx_dmoves_ref ON deposit_moves(kind, ref);
     CREATE INDEX IF NOT EXISTS idx_dmoves_order ON deposit_moves(order_id);
     CREATE INDEX IF NOT EXISTS idx_dmoves_date ON deposit_moves(business_date, outlet_id);
+    `,
+    // v1.2.4 — indeks hemat baca baris (kuota Durable Objects): cek titipan, hak penitip pending, stok minus, log konflik
+    `
+    CREATE INDEX IF NOT EXISTS idx_products_consign ON products(id) WHERE ownership = 'consign';
+    CREATE INDEX IF NOT EXISTS idx_consign_pending ON consign_ledger(id) WHERE status = 'pending';
+    CREATE INDEX IF NOT EXISTS idx_pstock_negative ON product_stock(outlet_id, qty) WHERE qty < 0;
+    CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_logs(action, created_at);
     `
 ];
 

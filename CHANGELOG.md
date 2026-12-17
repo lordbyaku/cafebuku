@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.2.4] — 2026-12-17
+### Diperbaiki
+- **Kuota baca baris Durable Objects cepat habis** (paket gratis ±5 juta baris/hari per akun). Saat kuota habis semua halaman error 500 (*Exceeded allowed rows read in Durable Objects free tier*), mis. Dashboard → klik outlet di Performa outlet. Pengukuran (header `x-rows-read`, data demo 10.400 judul):
+
+| Permintaan | Sebelum | Sesudah |
+|---|---|---|
+| Sinkron katalog tablet (tiap 2 menit per tablet) | 10.403 | 3 |
+| Bootstrap tablet (tiap 10 menit) | 21.479 | 136 |
+| `/t/meta` (setiap halaman Back Office dibuka) | 10.747 | 81 |
+| Dashboard — perlu perhatian | 2.617 | 223 |
+| Konsinyasi — ringkasan | 10.669 | 533 |
+| Konflik stok | 14.998 | 4 |
+| Daftar produk / stok buku / nilai persediaan (dibuka ulang) | 10.571 / 52.205 / 104.519 | 171 / 205 / 7 |
+
+- Penyebab utama: sinkron katalog tablet menghitung ulang total semua judul setiap 2 menit (kini hanya saat sinkron awal); cek saldo titipan memindai seluruh stok (kini `EXISTS` + indeks parsial, dan tidak dihitung dua kali di bootstrap).
+- Indeks baru: produk titipan, hak penitip *pending*, stok minus, log per aksi; pesanan terbuka lama memakai indeks parsial.
+- Hitungan total & ringkasan (daftar produk, stok buku, facet penerbit/pengarang, nilai persediaan, stok lambat) di-cache di memori Durable Object dan otomatis diperbarui bila produk atau stok berubah.
+### Dokumentasi
+- README: bagian *Kuota Cloudflare* (paket gratis vs Workers Paid, gejala kuota habis, jangan isi demo live di paket gratis, cara mengukur `DEBUG_METRICS`).
+
 ## [1.2.3] — 2026-12-17
 ### Ditambahkan
 - `scripts/demo-buku.mjs --live`: mengisi data demo di situs live sebagai **usaha demo terpisah** (dibuat lewat akun admin; email & password admin diketik di terminal, password tidak ditampilkan dan tidak disimpan). Usaha asli tidak tersentuh. Kredensial usaha demo → `.demo-buku-live.md` (tidak ikut git). Mode live mengirim katalog 500 baris & operasi 25 per permintaan agar ringan.
