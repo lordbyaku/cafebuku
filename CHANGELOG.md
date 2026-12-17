@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.2.1] — 2026-12-17
+Audit ulang penuh (kode toko buku, keuangan, retur, deposit, multi-cabang) mencari celah sejenis "data ada tetapi tidak terlihat/tidak tertangani".
+
+### Diperbaiki
+- **Voucher bisa dicairkan lewat retur sebagian**: buku yang dibayar dengan voucher promo/gift card atau kredit tukar lalu diretur bisa dikembalikan sebagai *uang tunai*. Sekarang pengembalian uang dibatasi sebesar yang dibayar dengan uang (dikurangi pengembalian uang sebelumnya); sisanya wajib **Kredit tukar barang**.
+- **Refund penuh menghanguskan kredit tukar**: transaksi yang dibayar dengan kode kredit tukar (RET…) lalu di-refund penuh tidak mengembalikan saldo kode itu. Sekarang saldonya dikembalikan.
+- **Menu Konsinyasi hilang padahal buku titipan masih di rak** bila fitur Konsinyasi dimatikan admin setelah semua penjualan di-settle — buku tidak bisa ditarik ke penitip. Sekarang menu tetap ada selama masih ada stok titipan.
+- **Pre-order tanpa DP hilang dari kasir** saat fitur Pre-order dimatikan — pesanan pelanggan yang masih terbuka tidak bisa diselesaikan/dibatalkan. Sekarang semua pre-order terbuka ikut dihitung.
+- **Voucher kedaluwarsa menahan menu Voucher** selamanya walau fitur dimatikan. Voucher kedaluwarsa tidak dihitung lagi; ringkasan voucher memakai tanggal WIB (sebelumnya UTC, selisih sehari antara 00.00–07.00).
+- **Barang hilang di perjalanan transfer tidak masuk laba-rugi**: kekurangan saat penerimaan transfer kini bernilai HPP dan masuk *selisih stok* cabang pengirim (dokumen transfer menampilkan nilainya, negatif).
+- **Ganti penitip pada judul titipan yang masih ada stoknya** membuat buku titipan berpindah pemilik diam-diam. Sekarang ditolak — tarik dulu ke penitip lama.
+- **Penyesuaian stok minus melebihi stok** (mis. "Hilang 10" padahal stok 3) membuat stok negatif. Sekarang ditolak.
+- Persen bagi hasil > 100 bisa tersimpan bila hanya nilai yang diubah (skema lama). Sekarang ditolak.
+- Batal transfer kini atomik (stok kembali & status dokumen dalam satu transaksi).
+- Daftar katalog & kartu stok error 500 untuk manajer yang belum ditugaskan ke outlet mana pun.
+
+### Diuji
+- Skenario toko buku **30/30** (baru: K1 — voucher tidak bisa dicairkan lewat retur, kredit tukar penuh boleh, penyesuaian minus ditolak, nilai kekurangan transfer, ganti penitip ditolak, persen > 100 ditolak, menu Konsinyasi tetap ada selama stok titipan ada).
+- Skenario regresi ReLa **133/133** (N10 disesuaikan: daftar fitur edisi Buku menambah consign/preorder/giftcard).
+- Audit saklar fitur 15 kombinasi, unit test 41/41.
+
+### Catatan (belum diubah, keputusan bisnis)
+- Buku titipan yang hilang (selisih opname) belum otomatis menjadi hak penitip — terlihat di kolom *Lain* pada Stok titipan; bayar ke penitip sesuai kesepakatan.
+- Retur sebagian hanya untuk buku/ritel. Setelah ada retur sebagian, menu kafe di bill yang sama tidak bisa di-refund penuh (refund penuh ditolak agar tidak dobel).
+- Opname dihitung terhadap stok saat diposting; hindari penjualan judul yang sedang dihitung selama opname berlangsung.
+
 ## [1.2.0] — 2026-12-17
 ### Ditambahkan
 - **Tarik titipan ke penitip (konsinyasi)**: Back Office → Konsinyasi → baris penitip → **Stok titipan**. Rekap per judul & cabang dari kartu stok — Masuk, Terjual (bersih setelah retur/refund), Ditarik, Lain (transfer/opname/penyesuaian), Sisa. Isi jumlah yang ditarik (atau *Isi semua sisa*) → **Tarik & cetak tanda terima** (dokumen *Pengembalian Barang Titipan* dengan kolom tanda tangan penitip; tercatat di Stok & Pembelian → Retur ke supplier tanpa nilai nota kredit). Opsi **Akhiri titipan**: judul yang stoknya habis di semua cabang dinonaktifkan; riwayat & laporan tetap utuh. Peringatan bila masih ada hak penitip yang belum di-settle. Tetap bisa dipakai walau fitur Konsinyasi dimatikan admin.

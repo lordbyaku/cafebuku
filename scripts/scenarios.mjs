@@ -1039,7 +1039,8 @@ await t('N9 tenant tertinggal dari panel (gagal sinkron) → diselaraskan dari p
     assert.equal((await ok('GET', `/t/bootstrap?outlet=${o1.id}`, null, K1)).features.kds, true);
 });
 await t('N10 semua fitur mati sekaligus: alur kasir dasar tetap lengkap (buka → kirim → diskon manual → bayar → refund)', async () => {
-    await withFeatures({ kds: false, tables: false, inventory: false, marketing: false, selforder: false, ai: false }, async () => {
+    // edisi Buku & Cafe menambah fitur consign/preorder/giftcard — ikut dimatikan
+    await withFeatures({ kds: false, tables: false, inventory: false, marketing: false, selforder: false, ai: false, consign: false, preorder: false, giftcard: false }, async () => {
         const { id } = await orderWith(K1, d1, [item(mNasi, { qty: 2 }), item(mAir, { qty: 2 })], { channel: 'dine_in', guests: 3 });
         expectOk(await one(K1, op('order.send', id, {})));
         const d = expectOk(await one(K1, op('order.discount', id, { discount: { type: 'percent', value: 5 } })));
@@ -1047,7 +1048,7 @@ await t('N10 semua fitur mati sekaligus: alur kasir dasar tetap lengkap (buka �
         expectOk(await one(M1, op('order.refund', id, { reason: 'uji semua fitur mati' })));
         assert.equal((await getOrder(id)).status, 'refunded');
         const boot = await ok('GET', `/t/bootstrap?outlet=${o1.id}`, null, K1);
-        assert.deepEqual(boot.features, { kds: false, tables: false, inventory: false, marketing: false, selforder: false, ai: false });
+        assert.deepEqual(boot.features, { kds: false, tables: false, consign: false, preorder: false, giftcard: false, inventory: false, marketing: false, selforder: false, ai: false });
     });
 });
 

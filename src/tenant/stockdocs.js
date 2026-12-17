@@ -169,8 +169,14 @@ export function registerStockDocs(router) {
             d.status = d.items.some(i => i.received > 0) ? 'closed' : 'cancelled'; // PO yang sebagian diterima ditutup (sisa tidak ditunggu)
         } else if (d.type === 'transfer') {
             if (d.status !== 'sent') throw bad('Hanya transfer berstatus Dikirim yang bisa dibatalkan');
-            for (const l of d.items) moveStock(t, { outlet_id: d.outlet_id, product_id: l.product_id, qty: l.qty, type: 'transfer_cancel', ref: d.doc_no, doc_id: d.id, by: actorName(a) });
             d.status = 'cancelled';
+            d.note = [d.note, b.reason ? 'Batal: ' + String(b.reason).slice(0, 120) : ''].filter(Boolean).join(' · ');
+            t.ctx.storage.transactionSync(() => {
+                for (const l of d.items) moveStock(t, { outlet_id: d.outlet_id, product_id: l.product_id, qty: l.qty, type: 'transfer_cancel', ref: d.doc_no, doc_id: d.id, by: actorName(a) });
+                saveDoc(t, d);
+            });
+            audit(t, d.outlet_id, d.type + '_cancel', d.doc_no, a, { reason: b.reason || null });
+            return { item: d };
         } else if (d.type === 'opname') {
             if (d.status !== 'open') throw bad('Opname ini sudah diposting');
             d.status = 'cancelled';
@@ -349,16 +355,24 @@ export function registerStockDocs(router) {
         const got = new Map((Array.isArray(b.items) ? b.items : []).map(x => [Number(x.product_id), Math.round(Number(x.qty))]));
         const from = getOutlet(t, d.outlet_id);
         const short = [];
+        const prods = productsByIds(t, d.items.map(l => l.product_id));
+        let shortValue = 0;
         t.ctx.storage.transactionSync(() => {
             for (const l of d.items) {
                 const q = got.has(l.product_id) ? got.get(l.product_id) : l.qty;
                 if (!Number.isFinite(q) || q < 0 || q > l.qty) throw bad(`"${l.name}": jumlah diterima 0–${l.qty}`);
                 l.received = q;
                 if (q > 0) moveStock(t, { outlet_id: d.to_outlet_id, product_id: l.product_id, qty: q, type: 'transfer_in', ref: d.doc_no, doc_id: d.id, by: actorName(a), note: 'Dari ' + from.name, received: true });
-                if (q < l.qty) short.push({ product_id: l.product_id, name: l.name, sent: l.qty, received: q });
+                if (q < l.qty) {
+                    const pr = prods.get(l.product_id);
+                    const cost = pr && pr.ownership === 'owned' ? Math.round(pr.cost) : 0;
+                    short.push({ product_id: l.product_id, name: l.name, sent: l.qty, received: q, cost, ownership: pr ? pr.ownership : 'owned' });
+                    shortValue += (l.qty - q) * cost;
+                }
             }
             d.status = 'received';
-            d.data = { ...(d.data || {}), received_by: actorName(a), received_at: now(), short, note: String(b.note || '').slice(0, 200) };
+            d.total = -shortValue; // nilai barang hilang di perjalanan → selisih stok (laba-rugi) cabang pengirim
+            d.data = { ...(d.data || {}), short_value: shortValue, received_by: actorName(a), received_at: now(), short, note: String(b.note || '').slice(0, 200) };
             saveDoc(t, d);
         });
         audit(t, d.to_outlet_id, 'transfer_receive', d.doc_no, a, { from: from.name, short: short.length ? short : undefined });
@@ -457,6 +471,11 @@ export function registerStockDocs(router) {
         if (!reason) throw bad('Alasan penyesuaian wajib diisi');
         const items = cleanLines(t, b.items, { signed: true });
         const products = productsByIds(t, items.map(l => l.product_id));
+        const have = stockByIds(t, outletId, items.map(l => l.product_id));
+        for (const l of items) {
+            const q = (have.get(l.product_id) || { qty: 0 }).qty;
+            if (l.qty < 0 && -l.qty > Math.max(q, 0)) throw bad(`Stok "${l.name}" di outlet ini ${q} — tidak bisa dikurangi ${-l.qty}. Periksa jumlahnya atau lakukan opname.`);
+        }
         let d;
         t.ctx.storage.transactionSync(() => {
             for (const l of items) { const pr = products.get(l.product_id); l.cost = pr.ownership === 'owned' ? Math.round(pr.cost) : 0; }

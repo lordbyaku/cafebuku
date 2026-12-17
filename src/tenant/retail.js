@@ -138,7 +138,7 @@ export function registerRetail(router) {
         if (outlet) requireOutlet(a, outlet);
         const scope = scopeOutlets(a);
         const stockExpr = outlet ? '(SELECT qty FROM product_stock WHERE outlet_id = ? AND product_id = p.id)'
-            : `(SELECT SUM(qty) FROM product_stock WHERE product_id = p.id${scope ? ` AND outlet_id IN (${scope.join(',')})` : ''})`;
+            : `(SELECT SUM(qty) FROM product_stock WHERE product_id = p.id${scope ? ` AND outlet_id IN (${scope.join(',') || 0})` : ''})`;
         const stockArgs = outlet ? [outlet] : [];
         const low = q.get('low') === '1';
         if (low) { where.push(`COALESCE(${stockExpr}, 0) <= p.min_stock`); args.push(...stockArgs); }
@@ -204,7 +204,12 @@ export function registerRetail(router) {
         if (own === 'consign' && !(d.supplier_id !== undefined ? d.supplier_id : cur.supplier_id)) throw bad('Produk konsinyasi wajib memilih supplier (penitip)');
         if (d.ownership === 'consign' && cur.ownership !== 'consign') requireFeature(t, 'consign');
         if (d.supplier_id !== undefined || d.ownership) checkSupplierKind(t, d.supplier_id !== undefined ? d.supplier_id : cur.supplier_id, own);
-        if (d.ownership && d.ownership !== cur.ownership && t.db.val('SELECT COALESCE(SUM(qty), 0) FROM product_stock WHERE product_id = ?', cur.id) > 0) throw bad('Status kepemilikan (beli putus/konsinyasi) hanya bisa diubah saat stok semua outlet 0');
+        const stockAll = t.db.val('SELECT COALESCE(SUM(MAX(qty, 0)), 0) FROM product_stock WHERE product_id = ?', cur.id);
+        if (d.ownership && d.ownership !== cur.ownership && stockAll > 0) throw bad('Status kepemilikan (beli putus/konsinyasi) hanya bisa diubah saat stok semua outlet 0');
+        // buku titipan milik penitip lama: tarik dulu ke penitip lama sebelum dipindah ke penitip lain
+        if (own === 'consign' && cur.ownership === 'consign' && d.supplier_id !== undefined && Number(d.supplier_id) !== Number(cur.supplier_id) && stockAll > 0) {
+            throw bad(`Masih ada ${stockAll} eks titipan penitip lama di toko. Tarik dulu lewat Konsinyasi → Stok titipan, baru ganti penitip.`);
+        }
         if (d.barcode === '') d.barcode = cur.isbn || nextInternalCode(t);
         d.updated_at = now();
         const out = t.db.update('products', cur.id, d);
@@ -245,7 +250,7 @@ export function registerRetail(router) {
         const scope = scopeOutlets(a);
         if (outlet) requireOutlet(a, outlet);
         const ids = outlet ? [outlet] : scope;
-        const rows = t.db.all(`SELECT m.*, o.name AS outlet FROM product_moves m JOIN outlets o ON o.id = m.outlet_id WHERE m.product_id = ?${ids ? ` AND m.outlet_id IN (${ids.join(',')})` : ''} ORDER BY m.created_at DESC, m.id DESC LIMIT 500`, Number(p.id));
+        const rows = t.db.all(`SELECT m.*, o.name AS outlet FROM product_moves m JOIN outlets o ON o.id = m.outlet_id WHERE m.product_id = ?${ids ? ` AND m.outlet_id IN (${ids.join(',') || 0})` : ''} ORDER BY m.created_at DESC, m.id DESC LIMIT 500`, Number(p.id));
         return { items: rows };
     });
 

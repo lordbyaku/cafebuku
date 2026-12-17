@@ -558,6 +558,33 @@ await t('J1 tarik titipan: penitip tanpa penjualan terlihat, rekap stok, tarik s
     // kasir tidak punya hak inventori
     assert.ok((await call('POST', '/t/consign/withdraw', { supplier_id: zs.id, outlet_id: o1.id, all: true }, K1)).status >= 400);
 });
+await t('K1 audit: voucher tidak bisa dicairkan lewat retur, stok tidak minus lewat penyesuaian, kekurangan transfer = kerugian, ganti penitip ditolak', async () => {
+    const promo = (await ok('POST', '/t/gift-cards', { kind: 'promo', amount: 25000, outlet_id: o1.id, customer_name: 'Audit' }, U)).items[0];
+    const res = expectOk(await sell(K1, sh1b, pPeta, 1, [{ method: 'voucher', amount: 25000, ref: promo.code }, { method: 'cash', amount: 35000 }]));
+    const ord = res.order, it = ord.items[0];
+    const paidMoney = ord.totals.total + (ord.rounding || 0) - 25000;
+    expectCode(await one(K1, op('order.return', ord.id, { return_id: 'RETK' + Date.now(), items: [{ item_id: it.id, qty: 1 }], reason: 'Cairkan voucher', method: 'cash', ...APV })), 'refund_credit_only', 'voucher tidak boleh jadi uang');
+    const rx = expectOk(await one(K1, op('order.return', ord.id, { return_id: 'RETL' + Date.now(), items: [{ item_id: it.id, qty: 1 }], reason: 'Salah beli', method: 'exchange', ...APV })));
+    assert.ok(rx.return.amount > paidMoney - 1, 'kredit tukar boleh penuh');
+    // penyesuaian minus melebihi stok ditolak
+    const st = (await ok('GET', `/t/products/${pNovel.id}`, null, U)).stock.find(s => s.outlet_id === o1.id).qty;
+    assert.equal((await call('POST', '/t/stock-docs/adjust', { outlet_id: o1.id, reason: 'Hilang', items: [{ product_id: pNovel.id, qty: -(Math.max(st, 0) + 5) }] }, U)).status, 400);
+    // kekurangan transfer (D1) tercatat sebagai nilai kerugian di cabang pengirim
+    const tdoc = (await ok('GET', `/t/stock-docs/${tf.id}`, null, U)).item;
+    assert.ok(tdoc.data.short.length > 0);
+    // dokumen lama (diterima sebelum perbaikan) bernilai 0; transfer baru dengan selisih bernilai negatif
+    const tf2 = (await ok('POST', '/t/stock-docs/transfer', { outlet_id: o1.id, to_outlet_id: o2.id, items: [{ product_id: pKomik.id, qty: 2 }] }, U)).item;
+    const rcv = (await ok('POST', `/t/stock-docs/${tf2.id}/receive`, { items: [{ product_id: pKomik.id, qty: 1 }] }, U)).item;
+    assert.ok(rcv.total < 0 && rcv.data.short_value === -rcv.total, 'nilai kekurangan transit');
+    // ganti penitip pada judul titipan yang masih ada stoknya ditolak
+    const stNet = (await ok('GET', `/t/products/${pNet.id}`, null, U)).stock.reduce((s, x) => s + Math.max(x.qty, 0), 0);
+    if (stNet > 0) assert.equal((await call('PATCH', `/t/products/${pNet.id}`, { supplier_id: supConsign.id }, U)).status, 400);
+    // persen bagi hasil > 100 lewat ubah nilai saja ditolak
+    const supP = (await ok('POST', '/t/suppliers', { name: 'Penitip Persen', kind: 'consign', consign_scheme: 'percent_revenue', consign_value: 60 }, U)).item;
+    assert.equal((await call('PATCH', `/t/suppliers/${supP.id}`, { consign_value: 150 }, U)).status, 400);
+    // menu Konsinyasi tetap ada selama buku titipan masih di rak
+    if (stNet > 0) assert.ok((await ok('GET', '/t/meta', null, U)).pending.consign > 0);
+});
 await t('A5 admin menambah & mengubah usaha (tenant); data antar-usaha terpisah; pemilik tidak bisa', async () => {
     assert.equal((await call('POST', '/admin/tenants', { business_name: 'X', owner_name: 'Y', email: `y+${stamp}@contoh.id` }, U)).status, 403);
     const c = await ok('POST', '/admin/tenants', { business_name: 'Usaha Kedua', owner_name: 'Budi', email: `budi+${stamp}@contoh.id`, outlet_name: 'Pusat', has_books: true, has_cafe: false }, A);

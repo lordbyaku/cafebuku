@@ -143,6 +143,9 @@ export function redeemDeposits(t, a, op, order, payments, outletId, at) {
 
 /** Refund penuh order: saldo voucher/DP yang dipakai dikembalikan. */
 export function restoreDeposits(t, a, order) {
+    for (const p of (order.payments || []).filter(x => x.method === 'exchange' && x.ref && Number(x.amount) > 0)) {
+        t.db.exec('UPDATE sale_returns SET used = MAX(0, used - ?) WHERE id = ?', Math.round(Number(p.amount)), String(p.ref));
+    }
     const moves = t.db.all("SELECT * FROM deposit_moves WHERE order_id = ? AND type = 'redeem'", order.id);
     for (const m of moves) {
         const id = m.id + ':restore';
@@ -350,7 +353,7 @@ export function registerDeposits(router) {
         const outletIds = String(url.searchParams.get('outlets') || '').split(',').map(Number).filter(Boolean);
         for (const o of outletIds) requireOutlet(a, o);
         const oSql = col => (outletIds.length ? ` AND ${col} IN (${outletIds.join(',')})` : '') + scopeSql(a, col);
-        const today = new Date().toISOString().slice(0, 10);
+        const today = businessDate(Date.now(), 420, 0);
         const gift = t.db.one(`SELECT COALESCE(SUM(CASE WHEN expires_on IS NULL OR expires_on >= ? THEN balance ELSE 0 END), 0) AS active,
                 COALESCE(SUM(CASE WHEN expires_on < ? THEN balance ELSE 0 END), 0) AS expired, COUNT(CASE WHEN balance > 0 THEN 1 END) AS cards,
                 COALESCE(SUM(CASE WHEN kind = 'gift' THEN balance ELSE 0 END), 0) AS sold_balance, COALESCE(SUM(CASE WHEN kind = 'promo' THEN balance ELSE 0 END), 0) AS promo_balance

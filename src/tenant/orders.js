@@ -720,6 +720,17 @@ function returnItems(t, a, op, order, ctx, approval, events) {
         if (it.consign) { sum.consign_sales += part.net; }
         moveStock(t, { outlet_id: o.outlet_id, product_id: it.product_id, qty: q, type: 'return', ref: o.order_no, doc_id: id, by: actorName(a), note: String(p.reason).slice(0, 120) });
     }
+    // Bagian yang dibayar voucher/kredit tukar tidak boleh keluar sebagai uang (voucher promo/gift card tidak bisa dicairkan):
+    // pengembalian uang maksimal = yang dibayar dengan uang − pengembalian uang sebelumnya; sisanya wajib kredit tukar.
+    if (method !== 'exchange') {
+        const credit = (o.payments || []).filter(x => x.method === 'voucher' || x.method === 'exchange').reduce((s, x) => s + (Number(x.amount) || 0), 0);
+        if (credit > 0) {
+            const paid = (o.totals.total || 0) + (o.rounding || 0);
+            const prevMoney = (o.returns || []).filter(r => r.method !== 'exchange').reduce((s, r) => s + r.amount, 0);
+            const room = Math.max(0, paid - credit - prevMoney);
+            if (sum.amount > room) throw OpError('refund_credit_only', `Transaksi ini dibayar Rp${credit.toLocaleString('id-ID')} dengan voucher/kredit tukar. Uang yang bisa dikembalikan tinggal Rp${room.toLocaleString('id-ID')} — pilih "Kredit tukar barang" untuk retur ini.`);
+        }
+    }
     // bagi hasil konsinyasi dibalik sebesar jumlah yang diretur
     const before = t.db.val('SELECT COALESCE(SUM(supplier_share), 0) FROM consign_ledger WHERE order_id = ?', o.id);
     o.refund_date = today;

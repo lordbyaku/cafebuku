@@ -55,9 +55,13 @@ export const paymentMethods = t => {
 export function pendingBalances(t, outletId = null) {
     const o = outletId ? ' AND outlet_id = ' + Number(outletId) : '';
     return {
-        preorder: t.db.val(`SELECT COUNT(*) FROM preorders WHERE status IN ('open','ready') AND deposit > used${o}`) || 0,
-        giftcard: t.db.val("SELECT COUNT(*) FROM gift_cards WHERE status = 'active' AND balance > 0") || 0,
-        consign: t.db.val("SELECT COUNT(*) FROM consign_ledger WHERE status = 'pending'") || 0
+        // pre-order terbuka (dengan/tanpa DP) tetap harus diselesaikan: dikabari, diambil, atau dibatalkan
+        preorder: t.db.val(`SELECT COUNT(*) FROM preorders WHERE status IN ('open','ready')${o}`) || 0,
+        // voucher kedaluwarsa tidak bisa dipakai lagi → bukan alasan menahan menu
+        giftcard: t.db.val("SELECT COUNT(*) FROM gift_cards WHERE status = 'active' AND balance > 0 AND (expires_on IS NULL OR expires_on >= ?)", businessDate(Date.now(), 420, 0)) || 0,
+        // hak penitip belum dibayar ATAU buku titipan masih ada di rak (perlu dijual/ditarik)
+        consign: (t.db.val("SELECT COUNT(*) FROM consign_ledger WHERE status = 'pending'") || 0)
+            + (t.db.val("SELECT COUNT(*) FROM product_stock s JOIN products p ON p.id = s.product_id WHERE p.ownership = 'consign' AND s.qty > 0") || 0)
     };
 }
 const posMethods = (t, outlet) => {
@@ -204,7 +208,7 @@ const RESOURCES = {
             is_active: { type: 'bool', default: 1 }
         },
         clean(d, t, cur) {
-            if (d.consign_scheme === 'percent_revenue' && d.consign_value > 100) throw bad('Persen hak supplier maksimal 100');
+            if ((d.consign_scheme || (cur && cur.consign_scheme)) === 'percent_revenue' && (d.consign_value ?? (cur && cur.consign_value)) > 100) throw bad('Persen hak supplier maksimal 100');
             // Ubah jenis di tengah jalan: tolak bila masih ada judul/PO yang bergantung pada jenis lama
             if (cur && d.kind && d.kind !== cur.kind) {
                 const stop = [];

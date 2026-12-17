@@ -35,9 +35,9 @@ export function pnl(t, r) {
     const d = deptTotals(t, r);
     const sd = t.db.one(`SELECT COALESCE(SUM(commission),0) AS commission, COALESCE(SUM(rounding),0) AS rounding, COALESCE(SUM(total),0) AS total FROM sales_daily WHERE outlet_id IN (${r.ph}) AND business_date BETWEEN ? AND ?`, ...r.ids, r.from, r.to);
     const exp = t.db.all(`SELECT dept, category, SUM(amount) AS amount FROM expenses WHERE outlet_id IN (${r.ph}) AND business_date BETWEEN ? AND ? GROUP BY dept, category`, ...r.ids, r.from, r.to);
-    // selisih stok buku: dokumen opname & penyesuaian (nilai HPP) — tanggal dari waktu posting (WIB)
+    // selisih stok buku: opname, penyesuaian & kekurangan transfer (nilai HPP) — tanggal dari waktu posting (WIB)
     const fromMs = Date.parse(r.from + 'T00:00:00+07:00'), toMs = Date.parse(r.to + 'T00:00:00+07:00') + 86400000;
-    const shrink = Number(t.db.val(`SELECT COALESCE(SUM(total), 0) FROM stock_docs WHERE type IN ('opname','adjust') AND status = 'posted' AND outlet_id IN (${r.ph}) AND updated_at >= ? AND updated_at < ?`, ...r.ids, fromMs, toMs)) || 0;
+    const shrink = Number(t.db.val(`SELECT COALESCE(SUM(total), 0) FROM stock_docs WHERE ((type IN ('opname','adjust') AND status = 'posted') OR (type = 'transfer' AND status = 'received')) AND outlet_id IN (${r.ph}) AND updated_at >= ? AND updated_at < ?`, ...r.ids, fromMs, toMs)) || 0;
     const rev = { book: d.book.net, cafe: d.cafe.net + d.cafe.service };
     const revTotal = rev.book + rev.cafe;
     const share = k => (revTotal > 0 ? rev[k] / revTotal : (k === 'book' ? 0.5 : 0.5));

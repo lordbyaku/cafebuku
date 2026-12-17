@@ -47,7 +47,7 @@ Test:
 ```bash
 npm test
 ```
-Skenario toko buku (29 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
+Skenario toko buku (30 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
 ```bash
 node scripts/books-scenarios.mjs http://localhost:8787
 ```
