@@ -343,7 +343,9 @@ const BO = {
         return out;
     },
 
-    drawer(title, body, foot = '') {
+    drawer(title, body, foot = '', wide = false) {
+        const panel = $('#bo-drawer-title').closest('.bg-white');
+        panel.classList.toggle('max-w-md', !wide); panel.classList.toggle('max-w-3xl', !!wide);
         $('#bo-drawer-title').textContent = title;
         $('#bo-drawer-body').innerHTML = body;
         $('#bo-drawer-foot').innerHTML = foot;

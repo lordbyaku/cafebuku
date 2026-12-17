@@ -16,7 +16,7 @@ Dokumen: [CHANGELOG.md](CHANGELOG.md) · PRD awal: `PRD OmniShelf POS — …md`
 | **Kasir** | Scan barcode/ISBN (pemindai keyboard), katalog tersimpan di tablet (IndexedDB, sinkron delta) sehingga cari & jual tetap jalan offline; cek stok cabang lain; retur sebagian & tukar barang (kode kredit RET…); struk dengan harga coret & rincian Buku/Kafe. |
 | **Pajak per departemen** | Kafe: PBJT/PB1 + service. Buku: bebas pajak; pajak ritel (mis. PPN) hanya untuk barang bertanda kena pajak. |
 | **Stok & pembelian** | PO → penerimaan sebagian → HPP rata-rata tertimbang & hutang supplier (jatuh tempo); retur ke supplier (nota kredit); transfer antar cabang (Dikirim → Diterima, selisih tercatat); stok opname scan per rak/kategori; penyesuaian; kartu stok. |
-| **Konsinyasi** | 3 skema: bagi hasil % omzet, fee tetap toko per unit, harga titip nett. Hak supplier dicatat per penjualan (retur/refund mengurangi), settlement per supplier. |
+| **Konsinyasi** | 3 skema: bagi hasil % omzet, fee tetap toko per unit, harga titip nett. Hak supplier dicatat per penjualan (retur/refund mengurangi), settlement per supplier. **Stok titipan** per penitip (masuk/terjual/ditarik/sisa per judul & cabang) dan **tarik titipan** tidak laku ke penitip dengan tanda terima; opsi akhiri titipan (judul habis dinonaktifkan). |
 | **Promo harga** | Diskon % per penerbit/kategori/pengarang/supplier/semua, periode & outlet; diskon terbesar yang dipakai, harga lama dicoret. |
 | **Keuangan** | Laba-Rugi Buku vs Kafe (HPP, hak supplier, komisi channel, selisih stok, biaya per departemen + biaya bersama yang dialokasikan menurut porsi pendapatan); penjualan per departemen. |
 | **Laporan buku** | Terlaris per judul/penerbit/pengarang/kategori/supplier, nilai persediaan, stok lambat, saran pemesanan ulang, konflik stok offline. |
@@ -47,7 +47,7 @@ Test:
 ```bash
 npm test
 ```
-Skenario toko buku (27 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
+Skenario toko buku (29 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
 ```bash
 node scripts/books-scenarios.mjs http://localhost:8787
 ```

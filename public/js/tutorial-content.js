@@ -779,7 +779,9 @@
                         ['Fee tetap toko per unit', 'penjualan − (fee toko × jumlah)'],
                         ['Harga titip nett', 'harga nett × jumlah']
                     ])}
-                    <p>Hak supplier dicatat setiap penjualan; retur/refund pelanggan otomatis menguranginya. Buat <b>Settlement</b> per supplier sampai tanggal tertentu, cetak laporannya, lalu <b>Tandai dibayar</b>.</p>`
+                    <p>Hak supplier dicatat setiap penjualan; retur/refund pelanggan otomatis menguranginya. Buat <b>Settlement</b> per supplier sampai tanggal tertentu, cetak laporannya, lalu <b>Tandai dibayar</b>.</p>
+                    <p><b>Tarik titipan yang tidak laku</b>: di baris penitip klik <b>Stok titipan</b> → pilih cabang. Tabel menampilkan per judul: Masuk, Terjual, Ditarik, Lain (transfer/opname), dan Sisa. Isi kolom <b>Tarik</b> (atau <i>Isi semua sisa</i>), lalu <b>Tarik & cetak tanda terima</b> — minta penitip menandatangani tanda terimanya. Centang <b>Akhiri titipan</b> bila kerja sama selesai: judul yang stoknya habis di semua cabang dinonaktifkan (riwayat & laporan tetap ada).</p>
+                    <p>Menarik titipan <b>tidak</b> menghapus hak penitip atas buku yang sudah terjual — tetap buat settlement-nya. Penitip yang bukunya belum ada yang terjual tetap muncul di daftar selama stok titipannya masih ada di toko.</p>`
                 }
             ],
             quiz: [
@@ -1039,6 +1041,7 @@
         ['Jenis supplier tidak bisa diubah', 'Masih ada judul, PO terbuka, atau penjualan titipan belum di-settle yang memakai jenis lama. Pilih "Beli putus & konsinyasi" (Keduanya), atau selesaikan/pindahkan dulu.'],
         ['Voucher/DP ditolak saat bayar', 'Kode salah, saldo kurang, voucher kedaluwarsa/dibatalkan, atau DP milik outlet lain. Fitur ini butuh koneksi internet.'],
         ['Fitur pre-order/voucher/konsinyasi dimatikan admin, tetapi menunya masih ada', 'Disengaja: masih ada DP, saldo voucher, atau hak supplier yang belum selesai. Menu tetap terbuka hanya untuk menyelesaikannya (diambil, dipakai bayar, dibatalkan, di-settle); membuat yang baru tidak bisa. Menu hilang sendiri setelah saldonya habis.'],
+        ['Penitip minta bukunya dikembalikan', 'Back Office → Konsinyasi → baris penitip → Stok titipan → isi jumlah → Tarik & cetak tanda terima. Settle dulu penjualan yang sudah terjadi.'],
         ['Supplier tidak muncul di pilihan PO/penerimaan', 'Jenis supplier tidak cocok dengan jenis barang. Ubah Jenis supplier menjadi Konsinyasi atau Keduanya di tab Supplier.'],
         ['Banner merah "Langganan berakhir"', 'Hubungi admin ReLa untuk perpanjangan. Laporan tetap bisa dibuka, transaksi baru tidak bisa dibuat.'],
         ['Struk tidak tercetak otomatis', 'Cetak otomatis hanya untuk printer thermal (Web Serial/BLE/RawBT). Dengan Print browser, tekan tombol Cetak.'],

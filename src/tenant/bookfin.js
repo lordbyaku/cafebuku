@@ -193,7 +193,15 @@ export function registerBookFinance(router) {
         // stok titipan yang masih ada di toko
         const stock = t.db.all(`SELECT p.supplier_id, COUNT(DISTINCT p.id) AS titles, COALESCE(SUM(MAX(st.qty, 0)), 0) AS qty FROM products p JOIN product_stock st ON st.product_id = p.id WHERE p.ownership = 'consign'${scopeSql(a, 'st.outlet_id')} GROUP BY p.supplier_id`);
         const sm = new Map(stock.map(x => [x.supplier_id, x]));
-        return { schemes: SCHEMES, items: rows.map(r => ({ ...r, stock: sm.get(r.id) || { titles: 0, qty: 0 } })) };
+        const items = rows.map(r => ({ ...r, stock: sm.get(r.id) || { titles: 0, qty: 0 } }));
+        const seen = new Set(items.map(x => x.id));
+        // penitip yang bukunya belum terjual / sudah di-settle tetapi masih punya stok titipan di toko
+        for (const sx of stock) {
+            if (seen.has(sx.supplier_id) || !sx.qty) continue;
+            const s = t.db.one('SELECT id, name, consign_scheme, consign_value, discount_mode FROM suppliers WHERE id = ?', sx.supplier_id);
+            if (s) items.push({ ...s, lines: 0, qty: 0, sales: 0, supplier_share: 0, store_commission: 0, first_date: null, last_date: null, stock: sx });
+        }
+        return { schemes: SCHEMES, items };
     });
 
     router.on('GET', '/consign/ledger', (t, req, a, p, url) => {

@@ -70,6 +70,38 @@ function insertDoc(t, a, d) {
     return parseJson({ ...row }, ['items', 'data']);
 }
 
+/** Retur ke supplier: barang beli putus → nota kredit (mengurangi hutang); titipan → dikembalikan ke penitip tanpa nilai. */
+function supplierReturn(t, a, b, { withdraw = false } = {}) {
+    const outletId = Number(b.outlet_id);
+    requireOutlet(a, outletId);
+    bookOutlet(t, outletId);
+    const sup = supplierOf(t, b.supplier_id);
+    if (!String(b.reason || '').trim()) throw bad('Alasan retur wajib diisi');
+    const items = cleanLines(t, b.items, { cost: true });
+    const stock = stockByIds(t, outletId, items.map(l => l.product_id));
+    const products = productsByIds(t, items.map(l => l.product_id));
+    for (const l of items) {
+        const have = (stock.get(l.product_id) || { qty: 0 }).qty;
+        if (l.qty > have) throw bad(`Stok "${l.name}" di outlet ini ${have} — tidak bisa meretur ${l.qty}`);
+        if (l.ownership === 'consign' && l.supplier_id !== sup.id) throw bad(`"${l.name}" adalah titipan supplier lain`);
+        if (!l.cost && l.ownership === 'owned') l.cost = Math.round(products.get(l.product_id).cost);
+        if (l.ownership === 'consign') l.cost = 0;
+    }
+    // nilai nota kredit hanya untuk barang beli putus; titipan konsinyasi cukup dikembalikan
+    const total = items.filter(l => l.ownership === 'owned').reduce((s, l) => s + l.qty * l.cost, 0);
+    const allConsign = items.every(l => l.ownership === 'consign');
+    let d;
+    t.ctx.storage.transactionSync(() => {
+        d = insertDoc(t, a, { type: 'preturn', status: 'posted', outlet_id: outletId, supplier_id: sup.id, ownership: allConsign ? 'consign' : 'owned', items, total, paid: total > 0 ? 0 : 1,
+            note: String(b.reason).slice(0, 300), data: withdraw || allConsign ? { withdraw: true } : null });
+        for (const l of items) moveStock(t, { outlet_id: outletId, product_id: l.product_id, qty: -l.qty, type: l.ownership === 'consign' ? 'consign_out' : 'purchase_return', unit_cost: l.cost, ref: d.doc_no, doc_id: d.id, by: actorName(a), note: b.reason });
+    });
+    audit(t, outletId, allConsign ? 'consign_withdraw' : 'purchase_return', d.doc_no, a, { supplier: sup.name, total, lines: items.length, qty: items.reduce((s, l) => s + l.qty, 0), reason: b.reason });
+    d.supplier = sup.name;
+    d.outlet = getOutlet(t, outletId).name;
+    return d;
+}
+
 export function registerStockDocs(router) {
     router.on('GET', '/stock-docs', (t, req, a, p, url) => {
         requirePerm(a, 'inventory');
@@ -223,29 +255,61 @@ export function registerStockDocs(router) {
     router.on('POST', '/stock-docs/preturn', async (t, req, a) => {
         requirePerm(a, 'inventory');
         const b = await readJson(req);
+        return json({ item: supplierReturn(t, a, b) }, 201);
+    });
+
+    // ---------------------------------------------------------------- Konsinyasi: stok titipan & tarik titipan ke penitip
+    // Tetap bisa dipakai walau fitur Konsinyasi dimatikan admin (menyelesaikan titipan yang tersisa).
+    router.on('GET', '/consign/stock', (t, req, a, p, url) => {
+        requirePerm(a, 'inventory');
+        const sup = supplierOf(t, url.searchParams.get('supplier'));
+        const scope = scopeOutlets(a);
+        const sc = scope ? ` AND st.outlet_id IN (${scope.join(',') || 0})` : '';
+        const rows = t.db.all(`SELECT p.id AS product_id, p.name, p.barcode, p.isbn, p.price, p.is_active, st.outlet_id, o.name AS outlet, st.qty
+            FROM products p JOIN product_stock st ON st.product_id = p.id JOIN outlets o ON o.id = st.outlet_id
+            WHERE p.ownership = 'consign' AND p.supplier_id = ?${sc} ORDER BY o.id, p.name`, sup.id);
+        // rekonsiliasi per judul & outlet dari kartu stok: masuk, terjual bersih, dikembalikan ke penitip, lain-lain
+        const mv = t.db.all(`SELECT m.product_id, m.outlet_id,
+                COALESCE(SUM(CASE WHEN m.type IN ('consign_in', 'opening') THEN m.qty END), 0) AS received,
+                COALESCE(SUM(CASE WHEN m.type IN ('sale', 'refund', 'return') THEN -m.qty END), 0) AS sold,
+                COALESCE(SUM(CASE WHEN m.type = 'consign_out' THEN -m.qty END), 0) AS withdrawn,
+                COALESCE(SUM(CASE WHEN m.type NOT IN ('consign_in', 'opening', 'sale', 'refund', 'return', 'consign_out') THEN m.qty END), 0) AS other
+            FROM product_moves m JOIN products p ON p.id = m.product_id
+            WHERE p.ownership = 'consign' AND p.supplier_id = ?${sc.replace(/st\.outlet_id/g, 'm.outlet_id')} GROUP BY m.product_id, m.outlet_id`, sup.id);
+        const mm = new Map(mv.map(x => [x.product_id + ':' + x.outlet_id, x]));
+        const items = rows.map(r => ({ ...r, ...(mm.get(r.product_id + ':' + r.outlet_id) || { received: 0, sold: 0, withdrawn: 0, other: 0 }) }));
+        const pending = t.db.one(`SELECT COUNT(*) AS lines, COALESCE(SUM(supplier_share), 0) AS share FROM consign_ledger WHERE supplier_id = ? AND status = 'pending' AND settlement_id IS NULL`, sup.id);
+        return { supplier: { id: sup.id, name: sup.name, kind: sup.kind }, items, pending };
+    });
+
+    router.on('POST', '/consign/withdraw', async (t, req, a) => {
+        requirePerm(a, 'inventory');
+        const b = await readJson(req);
         const outletId = Number(b.outlet_id);
         requireOutlet(a, outletId);
-        bookOutlet(t, outletId);
         const sup = supplierOf(t, b.supplier_id);
-        if (!String(b.reason || '').trim()) throw bad('Alasan retur wajib diisi');
-        const items = cleanLines(t, b.items, { cost: true });
-        const stock = stockByIds(t, outletId, items.map(l => l.product_id));
-        const products = productsByIds(t, items.map(l => l.product_id));
-        for (const l of items) {
-            const have = (stock.get(l.product_id) || { qty: 0 }).qty;
-            if (l.qty > have) throw bad(`Stok "${l.name}" di outlet ini ${have} — tidak bisa meretur ${l.qty}`);
-            if (l.ownership === 'consign' && l.supplier_id !== sup.id) throw bad(`"${l.name}" adalah titipan supplier lain`);
-            if (!l.cost && l.ownership === 'owned') l.cost = Math.round(products.get(l.product_id).cost);
+        let lines = b.items;
+        if (b.all) {
+            lines = t.db.all(`SELECT p.id AS product_id, st.qty FROM products p JOIN product_stock st ON st.product_id = p.id
+                WHERE p.ownership = 'consign' AND p.supplier_id = ? AND st.outlet_id = ? AND st.qty > 0`, sup.id, outletId);
+            if (!lines.length) throw bad(`Tidak ada stok titipan ${sup.name} di outlet ini`);
         }
-        // nilai nota kredit hanya untuk barang beli putus; titipan konsinyasi cukup dikembalikan
-        const total = items.filter(l => l.ownership === 'owned').reduce((s, l) => s + l.qty * l.cost, 0);
-        let d;
-        t.ctx.storage.transactionSync(() => {
-            d = insertDoc(t, a, { type: 'preturn', status: 'posted', outlet_id: outletId, supplier_id: sup.id, items, total, paid: total > 0 ? 0 : 1, note: String(b.reason).slice(0, 300) });
-            for (const l of items) moveStock(t, { outlet_id: outletId, product_id: l.product_id, qty: -l.qty, type: l.ownership === 'consign' ? 'consign_out' : 'purchase_return', unit_cost: l.cost, ref: d.doc_no, doc_id: d.id, by: actorName(a), note: b.reason });
-        });
-        audit(t, outletId, 'purchase_return', d.doc_no, a, { supplier: sup.name, total, lines: items.length, reason: b.reason });
-        return json({ item: d }, 201);
+        const products = productsByIds(t, (Array.isArray(lines) ? lines : []).map(l => Number(l.product_id)));
+        for (const l of lines || []) {
+            const pr = products.get(Number(l.product_id));
+            if (pr && (pr.ownership !== 'consign' || pr.supplier_id !== sup.id)) throw bad(`"${pr.name}" bukan titipan ${sup.name} — gunakan Retur ke supplier biasa`);
+        }
+        const d = supplierReturn(t, a, { outlet_id: outletId, supplier_id: sup.id, items: lines, reason: String(b.reason || '').trim() || 'Pengembalian titipan ke penitip' }, { withdraw: true });
+        // akhiri titipan: judul yang stoknya habis di semua cabang dinonaktifkan (riwayat & laporan tetap utuh)
+        let deactivated = 0;
+        if (b.deactivate) {
+            for (const l of d.items) {
+                const left = t.db.val('SELECT COALESCE(SUM(qty), 0) FROM product_stock WHERE product_id = ?', l.product_id);
+                if (left <= 0) { t.db.exec('UPDATE products SET is_active = 0, updated_at = ? WHERE id = ? AND is_active = 1', now(), l.product_id); deactivated++; }
+            }
+        }
+        const pending = t.db.one(`SELECT COUNT(*) AS lines, COALESCE(SUM(supplier_share), 0) AS share FROM consign_ledger WHERE supplier_id = ? AND status = 'pending' AND settlement_id IS NULL`, sup.id);
+        return json({ item: d, deactivated, pending }, 201);
     });
 
     // ---------------------------------------------------------------- Transfer antar cabang

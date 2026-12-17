@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0] — 2026-12-17
+### Ditambahkan
+- **Tarik titipan ke penitip (konsinyasi)**: Back Office → Konsinyasi → baris penitip → **Stok titipan**. Rekap per judul & cabang dari kartu stok — Masuk, Terjual (bersih setelah retur/refund), Ditarik, Lain (transfer/opname/penyesuaian), Sisa. Isi jumlah yang ditarik (atau *Isi semua sisa*) → **Tarik & cetak tanda terima** (dokumen *Pengembalian Barang Titipan* dengan kolom tanda tangan penitip; tercatat di Stok & Pembelian → Retur ke supplier tanpa nilai nota kredit). Opsi **Akhiri titipan**: judul yang stoknya habis di semua cabang dinonaktifkan; riwayat & laporan tetap utuh. Peringatan bila masih ada hak penitip yang belum di-settle. Tetap bisa dipakai walau fitur Konsinyasi dimatikan admin.
+- API `GET /t/consign/stock?supplier=` dan `POST /t/consign/withdraw` (butuh hak inventori; cakupan outlet manajer berlaku).
+
+### Diperbaiki
+- Penitip yang bukunya **belum ada yang terjual** (atau semua penjualannya sudah di-settle) tidak muncul di halaman Konsinyasi walau stok titipannya masih ada di toko. Sekarang tetap tampil (tombol Settle muncul hanya bila ada penjualan).
+- Retur ke supplier yang seluruhnya barang titipan kini tercatat sebagai dokumen konsinyasi (harga 0, judul cetak *Pengembalian Barang Titipan*).
+
+### Diuji
+- Skenario toko buku **29/29** (baru: J1 tarik titipan — penitip tanpa penjualan terlihat, rekap stok, tolak barang beli putus/melebihi stok/cabang kosong, tarik sebagian & semua, akhiri titipan, kasir ditolak).
+
 ## [1.1.2] — 2026-12-17
 ### Diperbaiki
 - **Isi dari ISBN gagal untuk buku Indonesia**: Google Books tanpa kunci API selalu ditolak (kuota habis, 429) dan Open Library tidak memuat banyak terbitan Indonesia. Pencarian kini menanyai beberapa sumber sekaligus — **Open Library**, **Perpusnas ISBN** (penerbit Indonesia), **OneSearch Indonesia** (katalog perpustakaan) — lalu menggabungkan hasilnya per kolom; Google Books hanya dipakai bila secret `GOOGLE_BOOKS_KEY` diisi. Data Perpusnas dipakai untuk penerbit/tahun hanya bila judulnya cocok dengan sumber lain. Batas waktu 7 detik per sumber.

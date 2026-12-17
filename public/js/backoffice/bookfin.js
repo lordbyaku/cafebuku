@@ -196,9 +196,10 @@ BO.page('consign', {
         const tot = d.items.reduce((s, x) => s + x.supplier_share, 0);
         body.innerHTML = `<div class="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-4">${BO.kpi('Hak supplier belum dibayar', rp(tot), 'penjualan titipan yang belum di-settle', 'fa-handshake')}${BO.kpi('Komisi toko', rp(d.items.reduce((s, x) => s + x.store_commission, 0)), 'pendapatan Buku dari titipan', 'fa-store', 'text-emerald-600')}${BO.kpi('Supplier', d.items.length, '', 'fa-truck')}</div>
             ${d.items.length ? `<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="tbl whitespace-nowrap"><thead><tr><th>Supplier</th><th>Skema</th><th>Periode</th><th class="text-right">Terjual</th><th class="text-right">Penjualan</th><th class="text-right">Hak supplier</th><th class="text-right">Komisi toko</th><th class="text-right">Sisa titipan</th><th></th></tr></thead><tbody>
-            ${d.items.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="text-xs">${esc((d.schemes[x.consign_scheme] || {}).label || x.consign_scheme)} · ${x.consign_scheme === 'percent_revenue' ? num(x.consign_value) + '%' : rp(x.consign_value)}</td><td class="text-xs">${fmtDay(x.first_date)} – ${fmtDay(x.last_date)}</td><td class="text-right">${num(x.qty)}</td><td class="text-right">${rp(x.sales)}</td><td class="text-right font-bold">${rp(x.supplier_share)}</td><td class="text-right text-emerald-700">${rp(x.store_commission)}</td><td class="text-right text-xs">${num(x.stock.qty)} eks / ${x.stock.titles} judul</td><td class="text-right"><button class="btn-light !py-1.5" data-led="${x.id}">Rincian</button> <button class="btn-primary !py-1.5" data-set="${x.id}">Settle</button></td></tr>`).join('')}</tbody></table></div></div>
-            <p class="text-xs text-stone-500 mt-2">Hak supplier dicatat per penjualan sesuai skema saat itu (perubahan skema tidak mengubah transaksi lama). Retur/refund pelanggan otomatis mengurangi hak supplier.</p>`
-            : BO.empty('fa-handshake', 'Belum ada penjualan buku titipan yang belum di-settle')}`;
+            ${d.items.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="text-xs">${esc((d.schemes[x.consign_scheme] || {}).label || x.consign_scheme)} · ${x.consign_scheme === 'percent_revenue' ? num(x.consign_value) + '%' : rp(x.consign_value)}</td><td class="text-xs">${x.first_date ? fmtDay(x.first_date) + ' – ' + fmtDay(x.last_date) : '<span class="text-stone-400">belum ada penjualan</span>'}</td><td class="text-right">${num(x.qty)}</td><td class="text-right">${rp(x.sales)}</td><td class="text-right font-bold">${rp(x.supplier_share)}</td><td class="text-right text-emerald-700">${rp(x.store_commission)}</td><td class="text-right text-xs">${num(x.stock.qty)} eks / ${x.stock.titles} judul</td><td class="text-right"><button class="btn-light !py-1.5" data-stk="${x.id}"><i class="fas fa-boxes-stacked"></i>Stok titipan</button>${x.lines ? ` <button class="btn-light !py-1.5" data-led="${x.id}">Rincian</button> <button class="btn-primary !py-1.5" data-set="${x.id}">Settle</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>
+            <p class="text-xs text-stone-500 mt-2">Hak supplier dicatat per penjualan sesuai skema saat itu (perubahan skema tidak mengubah transaksi lama). Retur/refund pelanggan otomatis mengurangi hak supplier. <b>Stok titipan</b>: rekap titipan per judul & cabang, dan <b>tarik titipan</b> yang tidak laku untuk dikembalikan ke penitip.</p>`
+            : BO.empty('fa-handshake', 'Belum ada penjualan titipan yang belum di-settle maupun stok titipan di toko')}`;
+        $$('[data-stk]').forEach(b => b.onclick = () => this.stock(Number(b.dataset.stk)));
         $$('[data-led]').forEach(b => b.onclick = async () => {
             const r = await API.get(`/t/consign/ledger?supplier=${b.dataset.led}&status=pending`);
             BO.drawer('Rincian penjualan titipan', `<table class="tbl text-xs"><thead><tr><th>Tanggal</th><th>Judul</th><th class="text-right">Qty</th><th class="text-right">Neto</th><th class="text-right">Hak supplier</th></tr></thead><tbody>${r.items.filter(x => !x.settlement_id).map(x => `<tr><td>${fmtDay(x.business_date)}</td><td>${esc(x.name)}<div class="text-stone-400">${esc(x.outlet)}</div></td><td class="text-right ${x.qty < 0 ? 'text-red-600' : ''}">${x.qty}</td><td class="text-right">${rp(x.net)}</td><td class="text-right">${rp(x.supplier_share)}</td></tr>`).join('')}</tbody></table>`);
@@ -212,6 +213,59 @@ BO.page('consign', {
                 onSubmit: async x => { const r = await API.post('/t/consign/settlements', { supplier_id: s.id, ...x }); toast(r.item.doc_no + ' dibuat', 'success'); this.tab = 'settlements'; BO.refresh(); }
             });
         });
+    },
+    // ---------------------------------------------------------------- stok titipan & tarik titipan
+    async stock(supplierId, outletId) {
+        const outs = BO.outlets.filter(o => o.has_books);
+        let d;
+        try { d = await API.get('/t/consign/stock?supplier=' + supplierId); } catch (e) { return errorDialog(e); }
+        const withStock = [...new Set(d.items.filter(x => x.qty > 0).map(x => x.outlet_id))];
+        outletId = outletId || withStock[0] || (outs[0] || {}).id;
+        const rows = d.items.filter(x => x.outlet_id === outletId);
+        const total = d.items.reduce((s, x) => s + Math.max(x.qty, 0), 0);
+        const pend = d.pending.lines ? `<div class="p-3 rounded-xl bg-amber-50 text-amber-800 text-sm mb-3"><i class="fas fa-circle-info mr-1"></i>Masih ada hak ${esc(d.supplier.name)} <b>${rp(d.pending.share)}</b> dari penjualan yang belum di-settle. Menarik titipan tidak menghapus hak itu — buat settlement di tab ringkasan.</div>` : '';
+        BO.drawer('Stok titipan · ' + d.supplier.name, `${pend}
+            <div class="flex flex-wrap items-center gap-2 mb-3"><select id="ct-out" class="input !w-auto">${outs.map(o => `<option value="${o.id}" ${o.id === outletId ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
+                <span class="text-sm text-stone-500">Total semua cabang: <b>${num(total)}</b> eks</span></div>
+            ${rows.length ? `<div class="overflow-x-auto"><table class="tbl text-xs whitespace-nowrap"><thead><tr><th>Judul</th><th class="text-right" title="Titipan diterima">Masuk</th><th class="text-right" title="Terjual bersih (penjualan − retur/refund)">Terjual</th><th class="text-right" title="Sudah dikembalikan ke penitip">Ditarik</th><th class="text-right" title="Transfer, opname, penyesuaian">Lain</th><th class="text-right">Sisa</th><th class="text-right">Tarik</th></tr></thead><tbody>
+                ${rows.map(x => `<tr><td class="max-w-[220px]"><div class="font-semibold truncate">${esc(x.name)}${x.is_active ? '' : ' <span class="badge bg-stone-100 text-stone-500">nonaktif</span>'}</div><div class="text-stone-400 font-mono">${esc(x.isbn || x.barcode || '')}</div></td>
+                    <td class="text-right">${num(x.received)}</td><td class="text-right">${num(x.sold)}</td><td class="text-right">${num(x.withdrawn)}</td><td class="text-right">${x.other ? num(x.other) : '-'}</td><td class="text-right font-bold ${x.qty < 0 ? 'text-red-600' : ''}">${num(x.qty)}</td>
+                    <td class="text-right">${x.qty > 0 ? `<input type="number" min="0" max="${x.qty}" value="0" data-wq="${x.product_id}" class="input !w-20 !py-1 text-right">` : ''}</td></tr>`).join('')}</tbody></table></div>
+                <div class="mt-3 space-y-2"><button type="button" class="btn-light !py-1.5 text-xs" id="ct-fill"><i class="fas fa-arrow-down"></i>Isi semua sisa</button>
+                <div><label class="label">Alasan</label><input id="ct-reason" class="input" maxlength="200" value="Titipan tidak laku dikembalikan ke penitip"></div>
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="ct-deact" class="mt-1"><span>Akhiri titipan: <b>nonaktifkan judul</b> yang stoknya habis di semua cabang setelah ditarik (riwayat & laporan tetap tersimpan)</span></label></div>`
+            : BO.empty('fa-box-open', 'Tidak ada stok titipan penitip ini di outlet ini')}`,
+            rows.some(x => x.qty > 0) ? '<button class="btn-primary flex-1" id="ct-go"><i class="fas fa-truck-ramp-box"></i>Tarik & cetak tanda terima</button>' : '', true);
+        $('#ct-out').onchange = e => this.stock(supplierId, Number(e.target.value));
+        const fill = $('#ct-fill'); if (fill) fill.onclick = () => $$('[data-wq]').forEach(i => { i.value = i.max; });
+        const go = $('#ct-go'); if (go) go.onclick = async () => {
+            const items = $$('[data-wq]').map(i => ({ product_id: Number(i.dataset.wq), qty: Math.round(Number(i.value) || 0) })).filter(x => x.qty > 0);
+            if (!items.length) return toast('Isi jumlah yang ditarik (atau klik "Isi semua sisa")');
+            const n = items.reduce((s, x) => s + x.qty, 0);
+            if (!(await confirmDialog(`Tarik ${num(n)} eks (${items.length} judul)?`, `Stok ${BO.outletName(outletId)} berkurang dan dicatat sebagai titipan dikembalikan ke ${d.supplier.name}. Tidak bisa dibatalkan — bila salah, terima kembali lewat Penerimaan (titipan).`))) return;
+            go.disabled = true;
+            try {
+                const r = await API.post('/t/consign/withdraw', { supplier_id: supplierId, outlet_id: outletId, items, reason: $('#ct-reason').value, deactivate: $('#ct-deact').checked });
+                toast(`${r.item.doc_no}: ${num(n)} eks dikembalikan${r.deactivated ? ` · ${r.deactivated} judul dinonaktifkan` : ''}`, 'success', 5000);
+                this.printWithdraw(r.item);
+                this.stock(supplierId, outletId);
+                if (this.tab === 'summary') this.load();
+            } catch (e) { errorDialog(e); go.disabled = false; }
+        };
+    },
+    printWithdraw(doc) {
+        const w = window.open('', '_blank');
+        if (!w) return toast('Izinkan pop-up untuk mencetak tanda terima', 'info');
+        const n = doc.items.reduce((s, l) => s + l.qty, 0);
+        w.document.write(`<!doctype html><html><head><title>${esc(doc.doc_no)}</title><style>body{font-family:Arial,sans-serif;font-size:12px;margin:20px}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{border:1px solid #ccc;padding:4px 6px;text-align:left}.r{text-align:right}h2{margin:0}</style></head><body>
+            <h2>Tanda Terima Pengembalian Barang Titipan</h2><div><b>${esc(doc.doc_no)}</b> · ${fmtDateTime(doc.created_at)}</div>
+            <div>Dari: ${esc(BO.me.tenant.name)} · ${esc(doc.outlet || '')}</div><div>Kepada (penitip): <b>${esc(doc.supplier || '')}</b></div>${doc.note ? `<div>Keterangan: ${esc(doc.note)}</div>` : ''}
+            <table><tr><th>No</th><th>ISBN/Barcode</th><th>Judul</th><th class="r">Jumlah</th></tr>${doc.items.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.barcode || '')}</td><td>${esc(l.name)}</td><td class="r">${l.qty}</td></tr>`).join('')}
+            <tr><th colspan="3" class="r">Total</th><th class="r">${n}</th></tr></table>
+            <p>Barang di atas telah diserahkan kembali kepada penitip dalam keadaan baik dan jumlah sesuai.</p>
+            <table style="margin-top:30px;border:0"><tr><td style="border:0;width:50%">Diserahkan,<br><br><br><br>(${esc(doc.by_name || '')})</td><td style="border:0">Diterima penitip,<br><br><br><br>(..................................)</td></tr></table>
+            <script>onload=()=>print()<\/script></body></html>`);
+        w.document.close();
     },
     async tab_settlements(body) {
         const d = await API.get('/t/consign/settlements');

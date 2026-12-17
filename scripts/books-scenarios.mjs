@@ -531,6 +531,33 @@ await t('I6 konsinyasi dimatikan: judul titipan baru ditolak, hak supplier lama 
     assert.ok('consign' in meta.pending);
     await ok('PUT', `/admin/tenants/${tid}/features`, { features: { consign: true } }, A);
 });
+await t('J1 tarik titipan: penitip tanpa penjualan terlihat, rekap stok, tarik sebagian & semua, akhiri titipan', async () => {
+    const zs = (await ok('POST', '/t/suppliers', { name: 'Penitip Zine', kind: 'consign', consign_scheme: 'percent_revenue', consign_value: 70 }, U)).item;
+    const zp = (await ok('POST', '/t/products', { name: 'Zine Kopi Pagi', kind: 'book', price: 25000, ownership: 'consign', supplier_id: zs.id }, U)).item;
+    await ok('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: zs.id, ownership: 'consign', items: [{ product_id: zp.id, qty: 8 }] }, U);
+    const sum = await ok('GET', '/t/consign/summary', null, U);
+    const row = sum.items.find(x => x.id === zs.id);
+    assert.ok(row, 'penitip tanpa penjualan tetap tampil'); assert.equal(row.stock.qty, 8); assert.equal(row.lines, 0);
+    let st = await ok('GET', `/t/consign/stock?supplier=${zs.id}`, null, U);
+    let it = st.items.find(x => x.product_id === zp.id && x.outlet_id === o1.id);
+    assert.equal(it.received, 8); assert.equal(it.qty, 8);
+    assert.equal((await call('POST', '/t/consign/withdraw', { supplier_id: zs.id, outlet_id: o1.id, items: [{ product_id: pNovel.id, qty: 1 }] }, U)).status, 400, 'barang beli putus ditolak');
+    assert.equal((await call('POST', '/t/consign/withdraw', { supplier_id: zs.id, outlet_id: o1.id, items: [{ product_id: zp.id, qty: 9 }] }, U)).status, 400, 'melebihi stok ditolak');
+    assert.equal((await call('POST', '/t/consign/withdraw', { supplier_id: zs.id, outlet_id: o2.id, all: true }, U)).status, 400, 'cabang tanpa stok titipan');
+    const w1 = await ok('POST', '/t/consign/withdraw', { supplier_id: zs.id, outlet_id: o1.id, items: [{ product_id: zp.id, qty: 3 }], reason: 'Tidak laku' }, U);
+    assert.equal(w1.item.total, 0); assert.equal(w1.item.ownership, 'consign'); assert.equal(w1.item.data.withdraw, true); assert.equal(w1.deactivated, 0);
+    st = await ok('GET', `/t/consign/stock?supplier=${zs.id}`, null, U);
+    it = st.items.find(x => x.product_id === zp.id && x.outlet_id === o1.id);
+    assert.equal(it.qty, 5); assert.equal(it.withdrawn, 3);
+    const w2 = await ok('POST', '/t/consign/withdraw', { supplier_id: zs.id, outlet_id: o1.id, all: true, deactivate: true }, U);
+    assert.equal(w2.item.items[0].qty, 5); assert.equal(w2.deactivated, 1);
+    assert.equal((await ok('GET', `/t/products/${zp.id}`, null, U)).item.is_active, 0, 'judul dinonaktifkan');
+    assert.ok(!(await ok('GET', '/t/consign/summary', null, U)).items.some(x => x.id === zs.id), 'penitip selesai tidak tampil lagi');
+    const doc = await ok('GET', `/t/stock-docs/${w2.item.id}`, null, U);
+    assert.equal(doc.item.type, 'preturn');
+    // kasir tidak punya hak inventori
+    assert.ok((await call('POST', '/t/consign/withdraw', { supplier_id: zs.id, outlet_id: o1.id, all: true }, K1)).status >= 400);
+});
 await t('A5 admin menambah & mengubah usaha (tenant); data antar-usaha terpisah; pemilik tidak bisa', async () => {
     assert.equal((await call('POST', '/admin/tenants', { business_name: 'X', owner_name: 'Y', email: `y+${stamp}@contoh.id` }, U)).status, 403);
     const c = await ok('POST', '/admin/tenants', { business_name: 'Usaha Kedua', owner_name: 'Budi', email: `budi+${stamp}@contoh.id`, outlet_name: 'Pusat', has_books: true, has_cafe: false }, A);
