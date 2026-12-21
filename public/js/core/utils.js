@@ -90,8 +90,8 @@ async function promptDialog(title, opts = {}) {
     return r.isConfirmed ? r.value : null;
 }
 
-function errorDialog(e, title = 'Gagal') {
-    SwalBase.fire({ icon: 'error', titleText: title, text: e && e.message ? e.message : String(e) });
+function errorDialog(e, title = 'Gagal', opts = {}) {
+    return SwalBase.fire({ icon: 'error', titleText: title, text: e && e.message ? e.message : String(e), ...opts });
 }
 
 function infoDialog(title, html, icon = 'info') {

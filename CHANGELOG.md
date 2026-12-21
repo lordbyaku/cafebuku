@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.5] — 2026-12-21
+### Login lebih nyaman
+- Kolom password di halaman login, buat password baru punya **tombol mata** untuk melihat / menyembunyikan password yang diketik (ikon bawaan Edge disembunyikan agar tidak dobel).
+- Saat login gagal (mis. password salah), setelah dialog ditutup **kursor kembali ke kolom password** dengan teks terpilih, jadi bisa langsung diketik ulang.
+
 ## [1.2.4] — 2026-12-17
 ### Diperbaiki
 - **Kuota baca baris Durable Objects cepat habis** (paket gratis ±5 juta baris/hari per akun). Saat kuota habis semua halaman error 500 (*Exceeded allowed rows read in Durable Objects free tier*), mis. Dashboard → klik outlet di Performa outlet. Pengukuran (header `x-rows-read`, data demo 10.400 judul):

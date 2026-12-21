@@ -1069,6 +1069,7 @@
         ['Lupa PIN', 'Minta manager/pemilik mengganti PIN di Back Office → Staff & Akses → edit staff → isi PIN baru.'],
         ['"PIN terkunci sementara"', 'PIN salah 5 kali. Tunggu 15 menit, atau minta pemilik mengatur ulang PIN.'],
         ['Lupa password Back Office', 'Halaman login → Lupa password. Jika email tidak masuk, minta pemilik (untuk akun manager) atau admin ReLa mereset password.'],
+        ['Password ditolak saat login', 'Ketuk ikon mata di kolom password untuk melihat apa yang terketik (cek huruf besar/kecil & spasi). Setelah muncul pesan salah, kursor otomatis kembali ke kolom password — langsung ketik ulang. Masih gagal? Pakai Lupa password.'],
         ['Menu baru tidak muncul di kasir', 'Tablet memuat ulang data setiap 10 menit. Paksa: menu nama → Sinkronisasi → Muat ulang data. Pastikan menu aktif dan "Dijual" di outlet tersebut.'],
         ['Tablet menampilkan "Perangkat tidak terdaftar"', 'Perangkat dicabut aksesnya. Minta kode pairing baru dari Back Office → Perangkat.'],
         ['Order tidak muncul di tablet lain', 'Pastikan kedua tablet online. Order realtime hanya terlihat di outlet yang sama.'],
