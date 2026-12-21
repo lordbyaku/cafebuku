@@ -99,8 +99,9 @@ BO.page('reports', {
     async load_daily(body) {
         const d = await API.get('/t/reports/daily?' + BO.qs());
         const cols = [{ label: 'Tanggal', key: 'business_date', type: 'date' }, ...this.salesCols()];
-        body.innerHTML = `<div class="card p-4 mb-4"><div class="h-56"><canvas id="r-chart"></canvas></div></div>` + this.table(cols, d.items);
-        this.chart = new Chart($('#r-chart'), { type: 'bar', data: { labels: d.items.map(r => fmtDay(r.business_date)), datasets: [{ label: 'Total', data: d.items.map(r => r.total), backgroundColor: '#f97316', borderRadius: 4 }, { label: 'Bersih', data: d.items.map(r => r.net), backgroundColor: '#fdba74', borderRadius: 4 }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
+        body.innerHTML = `<div class="card p-4 mb-4"><div class="flex justify-end">${BOChart.toggle('daily')}</div><div class="h-56 mt-2"><canvas id="r-chart"></canvas></div></div>` + this.table(cols, d.items);
+        const draw = () => { if (this.chart) this.chart.destroy(); this.chart = BOChart.make($('#r-chart'), { kind: BOChart.kind('daily'), labels: d.items.map(r => fmtDay(r.business_date)), series: [{ label: 'Total', data: d.items.map(r => r.total), color: '#f97316' }, { label: 'Bersih', data: d.items.map(r => r.net), color: '#fdba74' }] }); };
+        BOChart.bind('daily', 'bar', draw); draw();
         this.export = () => this.xlsx('penjualan-harian', [{ name: 'Penjualan Harian', cols, rows: d.items, freezeCols: 1 }]);
     },
 
@@ -126,10 +127,11 @@ BO.page('reports', {
         const perOutlet = d.items.map(r => ({ ...r, outlet: (d.outlets.find(o => o.id === r.outlet_id) || {}).name || r.outlet_id }));
         const oCols = [{ label: 'Bulan', key: 'month', type: 'month' }, { label: 'Outlet', key: 'outlet' }, ...this.salesCols()];
         body.innerHTML = `<div class="flex items-center gap-2 mb-3 text-sm"><span class="text-stone-500">Tahun</span>${this.yearPicker(d.year)}<span class="text-xs text-stone-400">(filter tanggal di atas tidak dipakai di laporan ini)</span></div>
-            <div class="card p-4 mb-4"><div class="h-56"><canvas id="r-chart"></canvas></div></div>${this.table(cols, rows)}
+            <div class="card p-4 mb-4"><div class="flex justify-end">${BOChart.toggle('monthly')}</div><div class="h-56 mt-2"><canvas id="r-chart"></canvas></div></div>${this.table(cols, rows)}
             <h3 class="font-bold mt-6 mb-2">Per outlet</h3>${this.table(oCols, perOutlet)}`;
         $('#r-year').onchange = e => { this.year = Number(e.target.value); this.load(); };
-        this.chart = new Chart($('#r-chart'), { type: 'bar', data: { labels: MONTHS.map(m => m.slice(0, 3)), datasets: [{ label: String(d.year), data: rows.map(r => r.total), backgroundColor: '#f97316', borderRadius: 4 }, { label: String(d.year - 1), data: prev.map(r => r.total), backgroundColor: '#d6d3d1', borderRadius: 4 }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
+        const draw = () => { if (this.chart) this.chart.destroy(); this.chart = BOChart.make($('#r-chart'), { kind: BOChart.kind('monthly'), labels: MONTHS.map(m => m.slice(0, 3)), series: [{ label: String(d.year), data: rows.map(r => r.total), color: '#f97316' }, { label: String(d.year - 1), data: prev.map(r => r.total), color: '#a8a29e' }] }); };
+        BOChart.bind('monthly', 'bar', draw); draw();
         this.export = () => this.xlsx(`ringkasan-bulanan-${d.year}`, [{ name: `Bulanan ${d.year}`, cols, rows, freezeCols: 1 }, { name: 'Per Outlet', cols: oCols, rows: perOutlet, freezeCols: 2 }], [`Tahun: ${d.year} (dibandingkan ${d.year - 1})`]);
     },
 
@@ -159,11 +161,12 @@ BO.page('reports', {
             { label: 'Pertumbuhan', key: 'growth', type: 'pct', html: r => r.growth === null ? '-' : `<span class="${r.growth < 0 ? 'text-red-600' : 'text-emerald-600'} font-semibold">${r.growth > 0 ? '+' : ''}${r.growth}%</span>` }];
         body.innerHTML = `<div class="flex flex-wrap items-center gap-2 mb-3 text-sm"><span class="text-stone-500">Tahun</span>${this.yearPicker(d.year)}<span class="text-stone-500 ml-2">Ukuran</span>
             <select id="r-metric" class="input !w-auto !py-1.5">${Object.entries(metrics).map(([k, v]) => `<option value="${k}" ${k === this.metric ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-            <div class="card p-4 mb-4"><div class="h-64"><canvas id="r-chart"></canvas></div></div>${this.table(cols, rows)}`;
+            <div class="card p-4 mb-4"><div class="flex justify-end">${BOChart.toggle('compare')}</div><div class="h-64 mt-2"><canvas id="r-chart"></canvas></div></div>${this.table(cols, rows)}`;
         $('#r-year').onchange = e => { this.year = Number(e.target.value); this.load(); };
         $('#r-metric').onchange = e => { this.metric = e.target.value; this.load(); };
         const palette = ['#f97316', '#0ea5e9', '#22c55e', '#a855f7', '#e11d48', '#eab308', '#14b8a6', '#64748b', '#f43f5e', '#84cc16'];
-        this.chart = new Chart($('#r-chart'), { type: 'line', data: { labels: MONTHS.map(m => m.slice(0, 3)), datasets: [...d.outlets.map((o, i) => ({ label: o.name, data: rows.map(r => r['o' + o.id]), borderColor: palette[i % palette.length], backgroundColor: palette[i % palette.length], tension: .3 })), { label: `Semua ${d.year - 1}`, data: rows.map(r => r.prev), borderColor: '#a8a29e', borderDash: [6, 4], pointRadius: 0 }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
+        const draw = () => { if (this.chart) this.chart.destroy(); this.chart = BOChart.make($('#r-chart'), { kind: BOChart.kind('compare', 'line'), labels: MONTHS.map(m => m.slice(0, 3)), money: type === 'money', series: [...d.outlets.map((o, i) => ({ label: o.name, data: rows.map(r => r['o' + o.id]), color: palette[i % palette.length] })), { label: `Semua ${d.year - 1}`, data: rows.map(r => r.prev), color: '#a8a29e', dash: true }] }); };
+        BOChart.bind('compare', 'line', draw); draw();
         this.export = () => this.xlsx(`perbandingan-${d.year}`, [{ name: 'Perbandingan', cols, rows, freezeCols: 1 }], [`Tahun: ${d.year} vs ${d.year - 1}`, `Ukuran: ${metrics[this.metric]}`]);
     },
 

@@ -371,6 +371,55 @@ const BO = {
 
 const OUTLET_COLORS = ['#f97316', '#0ea5e9', '#22c55e', '#a855f7', '#ef4444', '#eab308', '#14b8a6', '#ec4899', '#6366f1', '#84cc16'];
 const outletColor = id => OUTLET_COLORS[(BO.outlets.findIndex(o => o.id === id) + OUTLET_COLORS.length) % OUTLET_COLORS.length];
+
+/**
+ * Chart bersama Back Office: tombol pilih tipe (Batang / Garis / Area, diingat per perangkat di localStorage "bo_chart_<key>")
+ * + konfigurasi Chart.js yang seragam: angka format Indonesia, tooltip memuat semua seri (urut nilai terbesar) + Total.
+ * Area TIDAK ditumpuk: tinggi tiap garis = nilai seri itu sendiri (seri kecil digambar paling depan).
+ * Batang boleh ditumpuk (stacked) bila serinya bisa dijumlah (mis. per outlet / per departemen).
+ */
+const BOChart = {
+    KINDS: [['bar', 'fa-chart-column', 'Batang'], ['line', 'fa-chart-line', 'Garis'], ['area', 'fa-chart-area', 'Area']],
+    kind(key, def = 'bar') { const t = Store.get('bo_chart_' + key); return this.KINDS.some(k => k[0] === t) ? t : def; },
+    toggle(key) {
+        return `<div class="flex bg-stone-100 rounded-lg p-0.5 text-xs" data-chart-type="${key}">${this.KINDS.map(([k, ic, l]) => `<button type="button" data-t="${k}" class="px-2 py-1 rounded-md font-semibold" title="Tampilkan sebagai ${l.toLowerCase()}"><i class="fas ${ic}"></i><span class="hidden md:inline ml-1">${l}</span></button>`).join('')}</div>`;
+    },
+    bind(key, def, redraw) {
+        const btns = $$(`[data-chart-type="${key}"] [data-t]`);
+        const paint = () => btns.forEach(b => { const on = b.dataset.t === this.kind(key, def); b.classList.toggle('bg-white', on); b.classList.toggle('text-brand-600', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('text-stone-500', !on); b.setAttribute('aria-pressed', String(on)); });
+        paint();
+        btns.forEach(b => b.onclick = () => { Store.set('bo_chart_' + key, b.dataset.t); paint(); redraw(); });
+    },
+    /** Label sumbu ringkas: 1,5 jt · 250 rb · 2 M */
+    short(v) {
+        const f = x => x.toLocaleString('id-ID', { maximumFractionDigits: 1 }), a = Math.abs(v);
+        return a >= 1e9 ? f(v / 1e9) + ' M' : a >= 1e6 ? f(v / 1e6) + ' jt' : a >= 1e3 ? f(v / 1e3) + ' rb' : f(v);
+    },
+    /** series: [{ label, data, color(hex), dash? }] · stacked: batang ditumpuk · total: tampilkan Total di tooltip · money: format Rupiah */
+    make(canvas, { kind = 'bar', labels, series, stacked = false, total = false, money = true }) {
+        const bar = kind === 'bar', area = kind === 'area';
+        const fmt = v => money ? rp(v) : num(v);
+        const sums = series.map(s => s.data.reduce((a, b) => a + (Number(b) || 0), 0));
+        const rank = sums.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+        const datasets = series.map((s, i) => bar
+            ? { label: s.label, data: s.data, backgroundColor: s.color, borderRadius: 4, order: i }
+            : { label: s.label, data: s.data, borderColor: s.color, backgroundColor: area && !s.dash ? s.color + '33' : s.color, fill: area && !s.dash ? 'origin' : false, borderDash: s.dash ? [6, 4] : [], tension: 0.3, borderWidth: 2, pointRadius: s.dash || labels.length > 31 ? 0 : 2, pointHoverRadius: 4, order: area ? rank.indexOf(i) : i });
+        return new Chart(canvas, {
+            type: bar ? 'bar' : 'line',
+            data: { labels, datasets },
+            options: {
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 10, sort: (a, b) => a.datasetIndex - b.datasetIndex } },
+                    tooltip: { itemSort: (a, b) => (Number(b.raw) || 0) - (Number(a.raw) || 0), callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.raw)}`, footer: items => total && items.length > 1 ? 'Total: ' + fmt(items.reduce((t, x) => t + (Number(x.raw) || 0), 0)) : '' } }
+                },
+                scales: { x: { stacked: bar && stacked, grid: { display: false } }, y: { stacked: bar && stacked, beginAtZero: true, ticks: { callback: v => this.short(v) } } }
+            }
+        });
+    }
+};
+
 const delta = (cur, prev) => {
     if (!prev) return cur ? '<span class="text-emerald-600"><i class="fas fa-arrow-up"></i> baru</span>' : '<span class="text-stone-400">—</span>';
     const p = ((cur - prev) / Math.abs(prev)) * 100;

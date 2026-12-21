@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.9] — 2026-12-21
+### Perbaikan chart
+- **Area tidak lagi bertumpuk**: tiap outlet diukur dari nol, jadi outlet dengan penjualan lebih besar (mis. Toko Utama) selalu tampil lebih tinggi. Sebelumnya garis teratas menunjukkan total tumpukan sehingga terlihat seperti outlet kecil lebih tinggi.
+- **Tooltip lebih jelas** di semua chart: menampilkan semua seri sekaligus (urut nilai terbesar) dengan format Rupiah Indonesia, ditambah baris **Total** untuk chart per outlet/per departemen.
+- Label sumbu seragam (rb / jt / M, desimal koma).
+### Pilihan tipe chart di semua laporan
+- Tombol **Batang / Garis / Area** kini ada di Laporan Penjualan → Harian, Bulanan, Perbandingan, dan Keuangan Departemen → Penjualan per Departemen (chart juga diberi judul). Pilihan diingat per perangkat. Chart donat tetap donat.
+
 ## [1.2.8] — 2026-12-21
 ### Tampilan
 - **Tabel lurus di layar lebar**: judul kolom kini mengikuti perataan isinya (kolom angka rata kanan), berlaku otomatis untuk semua tabel Back Office & Admin.
