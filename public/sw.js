@@ -1,5 +1,5 @@
 // Service worker: app shell cache-first (aman offline), API selalu ke jaringan, foto menu di-cache permanen.
-const VERSION = '1.2.5+202612210118';
+const VERSION = '1.2.5+202612210149';
 const CACHE = 'relapos-buku-' + VERSION;
 const IMG_CACHE = 'relapos-buku-img';
 

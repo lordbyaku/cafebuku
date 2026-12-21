@@ -147,6 +147,31 @@ export const adminRouter = new Router()
         ]);
         return json({ tenant: { ...t, license: licenseOf(t, env), features: tenantFeatures(t, env), features_manual: globalThis.Features.resolve(t.features) }, users: users.results, devices: devices.results, logs: logs.results, stats: stats.results });
     })
+    // Usaha demo: transaksi demo harian otomatis (cron tiap jam) + isi sampai sekarang
+    .on('GET', '/tenants/:id/demo', async (req, env, a, p) => {
+        const t = await env.CORE.prepare('SELECT * FROM tenants WHERE id = ?').bind(Number(p.id)).first();
+        if (!t) throw notFound();
+        const state = await callDO(tenantStub(env, t.do_key), 'GET', '/internal/demo', null, { kind: 'system', tid: t.id, dk: t.do_key });
+        return json({ enabled: !!t.demo_daily, state });
+    })
+    .on('PUT', '/tenants/:id/demo', async (req, env, a, p) => {
+        const t = await env.CORE.prepare('SELECT * FROM tenants WHERE id = ?').bind(Number(p.id)).first();
+        if (!t) throw notFound();
+        const { enabled } = await readJson(req);
+        const { configDemoTenant } = await import('./demo-runner.js');
+        const state = await configDemoTenant(env, t, !!enabled);
+        await env.CORE.prepare('INSERT INTO subscription_logs (tenant_id, action, detail, by_user, created_at) VALUES (?, ?, ?, ?, ?)').bind(t.id, 'demo_daily', enabled ? 'Transaksi demo harian diaktifkan' : 'Transaksi demo harian dimatikan', a.user_id, Date.now()).run();
+        return json({ enabled: !!enabled, state });
+    })
+    .on('POST', '/tenants/:id/demo/run', async (req, env, a, p) => {
+        const t = await env.CORE.prepare('SELECT * FROM tenants WHERE id = ?').bind(Number(p.id)).first();
+        if (!t) throw notFound();
+        if (!t.demo_daily) throw bad('Aktifkan dulu "Transaksi demo harian" untuk usaha ini');
+        const { runDemoTenant } = await import('./demo-runner.js');
+        const r = await runDemoTenant(env, t);
+        await callDO(tenantStub(env, t.do_key), 'POST', '/internal/push-stats', {}, { kind: 'system', tid: t.id, dk: t.do_key }).catch(() => { });
+        return json(r);
+    })
     .on('POST', '/tenants/:id/subscription', async (req, env, a, p) => {
         const body = await readJson(req);
         const t = await env.CORE.prepare('SELECT * FROM tenants WHERE id = ?').bind(p.id).first();

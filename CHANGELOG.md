@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.6] — 2026-12-21
+### Ditambahkan
+- **Transaksi demo harian otomatis** untuk usaha demo (Superadmin → usaha → *Usaha demo* → saklar *Transaksi demo harian* + tombol *Isi transaksi sampai sekarang*). Cron Worker baru tiap jam (`20 * * * *`) melanjutkan transaksi dari penanda terakhir: shift pagi & sore per outlet atas nama kasir di tablet demo, ±50 transaksi/hari (buku, kafe, dan bill gabungan; tunai/QRIS/debit/transfer; harga mengikuti promo penerbit/kategori), tutup shift dengan kas pas, tutup hari setelah shift sore. Shift/hari lama yang tertinggal di usaha demo ikut ditutup. Penanda disimpan per shift sehingga aman bila terhenti; mengejar paling jauh 7 hari.
+- Hanya usaha yang diaktifkan admin (kolom D1 `tenants.demo_daily`, migrasi `0008_tenant_demo.sql`); toko asli tidak tersentuh. Riwayat usaha mencatat saat fitur dinyalakan/dimatikan.
+### Diuji
+- Lokal: usaha demo dengan data s.d. 17 Des → +252 transaksi 17–21 Des, 18 shift dibuka & ditutup, 8 hari ditutup, *Perlu perhatian* bersih; jalan kedua tidak menggandakan dan shift yang berjalan diteruskan. Audit fitur 15 kombinasi 0 error, unit test 41/41.
+
 ## [1.2.5] — 2026-12-21
 ### Login lebih nyaman
 - Kolom password di halaman login, buat password baru punya **tombol mata** untuk melihat / menyembunyikan password yang diketik (ikon bawaan Edge disembunyikan agar tidak dobel).

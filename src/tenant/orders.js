@@ -406,7 +406,7 @@ function onPaid(t, o, a, events) {
 }
 
 // ---------------------------------------------------------------- shift
-function shiftSummary(t, shift) {
+export function shiftSummary(t, shift) {
     const orders = t.db.all("SELECT data FROM orders WHERE shift_id = ? AND status IN ('paid','refunded')", shift.id).map(r => JSON.parse(r.data));
     const refunded = t.db.all("SELECT data FROM orders WHERE status = 'refunded' AND json_extract(data, '$.refund_shift_id') = ?", shift.id).map(r => JSON.parse(r.data));
     const byMethod = {};
@@ -929,7 +929,7 @@ export async function processOps(t, a, ops) {
 }
 
 // ---------------------------------------------------------------- tutup hari
-function closeDay(t, a, outletId, bd) {
+export function closeDay(t, a, outletId, bd) {
     requirePerm(a, 'close_day');
     requireOutlet(a, outletId);
     const outlet = getOutlet(t, outletId);

@@ -184,6 +184,13 @@ const Admin = {
                 <span class="flex-1"><b>${esc(f.label)}</b>${locked ? ' <span class="badge bg-violet-50 text-violet-700">Paket Pro</span>' : ''}<span class="block text-xs text-stone-500">${esc(f.desc)}</span></span>
                 <input type="checkbox" data-feat="${f.key}" class="mt-1 w-5 h-5 accent-orange-500" ${t.features[f.key] ? 'checked' : ''} ${locked ? 'disabled' : ''}></label>`;
             }).join('')}</div>
+            <h4 class="font-bold mt-6 mb-1">Usaha demo</h4>
+            <p class="text-xs text-stone-500 mb-2">Hanya untuk usaha <b>demo</b>, jangan untuk toko sungguhan. Server membuat transaksi buku & kafe setiap jam sesuai jam buka (±50 transaksi/hari): shift pagi & sore, kas pas, tutup hari otomatis. Memakai tablet kasir pertama tiap outlet & staf kasirnya.</p>
+            <label class="flex items-start gap-3 p-3 rounded-xl border ${t.demo_daily ? 'border-emerald-200 bg-emerald-50/40' : 'border-stone-200'} cursor-pointer">
+                <i class="fas fa-wand-magic-sparkles w-5 mt-0.5 text-center ${t.demo_daily ? 'text-emerald-600' : 'text-stone-400'}"></i>
+                <span class="flex-1"><b>Transaksi demo harian</b><span id="a-demo-info" class="block text-xs text-stone-500">${t.demo_daily ? 'Aktif' : 'Mati'}</span></span>
+                <input type="checkbox" id="a-demo" class="mt-1 w-5 h-5 accent-orange-500" ${t.demo_daily ? 'checked' : ''}></label>
+            ${t.demo_daily ? '<button id="a-demo-run" class="btn-light !py-1.5 text-xs mt-2"><i class="fas fa-forward"></i>Isi transaksi sampai sekarang</button>' : ''}
             <div class="flex items-center mt-6 mb-2"><h4 class="font-bold flex-1">Backup</h4><button id="a-backup" class="btn-light !py-1.5 text-xs"><i class="fas fa-cloud-arrow-up"></i>Backup sekarang</button></div>
             <div id="a-backups" class="text-xs text-stone-500">Memuat…</div>
             <h4 class="font-bold mt-6 mb-2">Akun</h4>${d.users.map(u => `<div class="flex items-center justify-between py-2 border-b border-stone-100"><div><b>${esc(u.name)}</b> <span class="badge bg-stone-100">${ROLE_LABEL[u.role]}</span><div class="text-xs text-stone-500">${esc(u.email)} · login ${timeAgo(u.last_login_at)}</div></div><button data-rp="${u.id}" class="btn-light !py-1.5 text-xs"><i class="fas fa-key"></i>Reset</button></div>`).join('')}
@@ -253,6 +260,22 @@ const Admin = {
             try { await API.post(`/admin/tenants/${id}/outlets`, r.value); toast('Outlet dibuat — pemilik bisa melengkapi pengaturannya di Back Office', 'success'); await this.load(); this.open(id); } catch (e) { errorDialog(e); }
         };
         this.backups(id, t);
+        if (t.demo_daily) API.get(`/admin/tenants/${id}/demo`).then(r => {
+            const st = r.state || {};
+            const el = $('#a-demo-info');
+            if (el) el.textContent = `Aktif · terisi sampai ${st.cursor ? fmtDateTime(st.cursor) : '-'}${st.last_result ? ` · terakhir +${st.last_result.orders} transaksi` : ''}`;
+        }).catch(() => { });
+        $('#a-demo').onchange = async e => {
+            const on = e.target.checked;
+            if (on && !(await confirmDialog(`Aktifkan transaksi demo harian untuk "${t.name}"? Server akan terus membuat transaksi palsu di usaha ini setiap jam. Hanya untuk usaha demo.`))) { e.target.checked = false; return; }
+            try { await API.put(`/admin/tenants/${id}/demo`, { enabled: on }); toast(on ? 'Transaksi demo harian aktif' : 'Transaksi demo harian dimatikan', 'success'); this.open(id); }
+            catch (err) { e.target.checked = !on; errorDialog(err); }
+        };
+        if ($('#a-demo-run')) $('#a-demo-run').onclick = async e => {
+            const b = e.currentTarget; b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i>Mengisi…';
+            try { const r = await API.post(`/admin/tenants/${id}/demo/run`); toast(`+${r.orders} transaksi, ${r.days_closed} hari ditutup`, 'success'); await this.load(); this.open(id); }
+            catch (err) { errorDialog(err); b.disabled = false; b.innerHTML = '<i class="fas fa-forward"></i>Isi transaksi sampai sekarang'; }
+        };
         $('#a-backup').onclick = async () => {
             try { const r = await API.post(`/admin/tenants/${id}/backup`); toast(`Backup tersimpan (${Math.ceil(r.size / 1024)} KB)`, 'success'); this.backups(id, t); } catch (e) { errorDialog(e); }
         };

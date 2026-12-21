@@ -26,6 +26,9 @@ registerBookFinance(router);
 registerDeposits(router);
 registerSelfOrder(router);
 router.on('POST', '/internal/media-migrate', async t => { const { migrateMedia } = await import('./master.js'); return migrateMedia(t, 500); }, { internal: true });
+router.on('GET', '/internal/demo', async t => { const { demoState } = await import('./demo.js'); return demoState(t); }, { internal: true });
+router.on('POST', '/internal/demo/config', async (t, req) => { const { demoConfig } = await import('./demo.js'); return demoConfig(t, (await req.json()).enabled); }, { internal: true });
+router.on('POST', '/internal/demo/tick', async (t, req) => { const { demoTick } = await import('./demo.js'); const b = await req.json(); return demoTick(t, { devices: b.devices || {}, lic: b.lic }); }, { internal: true });
 router.on('POST', '/internal/push-stats', async t => { await t.pushStats(); return { ok: true }; }, { internal: true });
 router.on('POST', '/internal/backup', async (t, req) => t.backup((await req.json().catch(() => ({}))).key), { internal: true });
 router.on('POST', '/internal/restore', async (t, req) => {

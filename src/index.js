@@ -135,6 +135,7 @@ export default {
 
     // Cron harian (lihat "triggers" di wrangler.jsonc)
     async scheduled(event, env, ctx) {
+        if (event.cron === '20 * * * *') { const { demoHourly } = await import('./demo-runner.js'); ctx.waitUntil(demoHourly(env)); return; }
         ctx.waitUntil(dailyMaintenance(env));
     }
 };

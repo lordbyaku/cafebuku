@@ -59,5 +59,6 @@
   },
   "observability": { "enabled": true },
   // 01:00 UTC = 08:00 WIB: bersihkan log lama & kirim ringkasan error ke superadmin
-  "triggers": { "crons": ["0 1 * * *"] }
+  // menit 20 tiap jam: transaksi demo harian (hanya usaha yang ditandai demo oleh admin)
+  "triggers": { "crons": ["0 1 * * *", "20 * * * *"] }
 }
