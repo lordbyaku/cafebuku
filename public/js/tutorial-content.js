@@ -260,7 +260,7 @@
                     ${where('Back Office → Dashboard')}
                     <ul><li><b>Pilih outlet</b> di kiri atas: "Semua Outlet" atau centang outlet tertentu.</li>
                     <li><b>Pilih periode</b>: Hari ini, Kemarin, 7 hari, 30 hari, Bulan ini, Bulan lalu, atau tanggal sendiri.</li>
-                    <li><b>KPI</b>: Penjualan, Transaksi, Rata-rata per transaksi, Tamu, Order terbuka — lengkap dengan perbandingan periode sebelumnya.</li>
+                    <li><b>KPI</b>: Penjualan, Transaksi, Rata-rata per transaksi, Tamu, Order terbuka — lengkap dengan perbandingan periode sebelumnya (persentase naik/turun). Tombol <b><i class="fas fa-percent"></i> Bandingkan</b> di samping pilihan tanggal menampilkan/menyembunyikan persentase itu; bawaannya mati (persentase disembunyikan) dan pilihan diingat di perangkat/browser masing-masing.</li>
                     <li><b>Grafik</b> per jam (1 hari) atau per hari (beberapa hari), ditumpuk per outlet; grafik channel penjualan.</li>
                     <li><b>Performa & status outlet</b>: penjualan, kontribusi, perangkat online, shift buka, kasir aktif, transaksi terakhir. Klik baris untuk fokus ke outlet itu.</li>
                     <li><b>Transaksi terbaru</b> masuk otomatis (badge <b>Live</b>), baris hijau = baru saja.</li>

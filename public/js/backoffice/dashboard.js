@@ -4,6 +4,17 @@ BO.page('dashboard', {
     charts: [],
     async render(view) {
         BO.filters({ outlet: 'multi', date: true, onChange: () => this.load(view) });
+        // Saklar persentase perbandingan (disimpan per perangkat, bawaan mati)
+        $('#header-tools').insertAdjacentHTML('beforeend', '<button id="d-cmp" type="button" class="btn-light !py-2 !px-2.5"></button>');
+        const cmpBtn = () => {
+            const on = this.showCompare();
+            const b = $('#d-cmp');
+            b.innerHTML = `<i class="fas fa-percent ${on ? 'text-brand-500' : 'text-stone-400'}"></i><span class="hidden sm:inline ${on ? '' : 'text-stone-400 line-through'}">Bandingkan</span>`;
+            b.title = on ? 'Sembunyikan persentase vs periode sebelumnya' : 'Tampilkan persentase vs periode sebelumnya';
+            b.setAttribute('aria-pressed', String(on));
+        };
+        cmpBtn();
+        $('#d-cmp').onclick = () => { Store.set('bo_compare', !this.showCompare()); cmpBtn(); this.renderKpi(); };
         view.innerHTML = `
             <div id="d-attn"></div>
             <div id="d-kpi" class="grid grid-cols-2 xl:grid-cols-5 gap-4"></div>
@@ -32,6 +43,23 @@ BO.page('dashboard', {
         await this.load(view);
     },
 
+    showCompare() { return Store.get('bo_compare') === true; },
+
+    renderKpi() {
+        const d = this.data, el = $('#d-kpi');
+        if (!d || !el) return;
+        const t = d.totals, p = d.previous, cmp = this.showCompare();
+        const avg = t.trx ? t.total / t.trx : 0, pavg = p.trx ? p.total / p.trx : 0;
+        const dl = (cur, prev) => cmp ? delta(cur, prev) : '';
+        const openOrders = d.outlets.reduce((s, o) => s + o.open_orders, 0);
+        el.innerHTML =
+            BO.kpi('Penjualan', rp(t.total), dl(t.total, p.total), 'fa-sack-dollar') +
+            BO.kpi('Transaksi', t.trx.toLocaleString('id-ID'), dl(t.trx, p.trx), 'fa-receipt') +
+            BO.kpi('Rata-rata / transaksi', rp(avg), dl(avg, pavg), 'fa-scale-balanced') +
+            BO.kpi('Jumlah tamu', t.guests.toLocaleString('id-ID'), dl(t.guests, p.guests), 'fa-users') +
+            BO.kpi('Order terbuka', openOrders, `Senilai ${rp(d.outlets.reduce((s, o) => s + o.open_total, 0))}`, 'fa-hourglass-half', 'text-stone-500');
+    },
+
     async load(view, silent) {
         const [d, feed] = await Promise.all([
             API.get('/t/reports/summary?' + BO.qs()),
@@ -39,15 +67,7 @@ BO.page('dashboard', {
         ]);
         this.data = d;
         Attention.load().then(items => { const el = $('#d-attn'); if (!el) return; el.innerHTML = Attention.html(items); Attention.bind(el, items, () => this.load(view, true)); }).catch(() => { });
-        const t = d.totals, p = d.previous;
-        const avg = t.trx ? t.total / t.trx : 0, pavg = p.trx ? p.total / p.trx : 0;
-        const openOrders = d.outlets.reduce((s, o) => s + o.open_orders, 0);
-        $('#d-kpi').innerHTML =
-            BO.kpi('Penjualan', rp(t.total), delta(t.total, p.total), 'fa-sack-dollar') +
-            BO.kpi('Transaksi', t.trx.toLocaleString('id-ID'), delta(t.trx, p.trx), 'fa-receipt') +
-            BO.kpi('Rata-rata / transaksi', rp(avg), delta(avg, pavg), 'fa-scale-balanced') +
-            BO.kpi('Jumlah tamu', t.guests.toLocaleString('id-ID'), delta(t.guests, p.guests), 'fa-users') +
-            BO.kpi('Order terbuka', openOrders, `Senilai ${rp(d.outlets.reduce((s, o) => s + o.open_total, 0))}`, 'fa-hourglass-half', 'text-stone-500');
+        this.renderKpi();
 
         // Tabel outlet
         const totalSales = d.outlets.reduce((s, o) => s + o.total, 0) || 1;

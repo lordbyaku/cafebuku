@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.7] — 2026-12-21
+### Dashboard
+- Persentase **"vs periode sebelumnya"** di kartu KPI (Penjualan, Transaksi, Rata-rata, Tamu) bisa **dinyalakan/dimatikan** lewat tombol **% Bandingkan** di samping pilihan tanggal. Pilihan diingat per perangkat/browser (bawaan: **mati**, persentase disembunyikan).
+
 ## [1.2.6] — 2026-12-21
 ### Ditambahkan
 - **Transaksi demo harian otomatis** untuk usaha demo (Superadmin → usaha → *Usaha demo* → saklar *Transaksi demo harian* + tombol *Isi transaksi sampai sekarang*). Cron Worker baru tiap jam (`20 * * * *`) melanjutkan transaksi dari penanda terakhir: shift pagi & sore per outlet atas nama kasir di tablet demo, ±50 transaksi/hari (buku, kafe, dan bill gabungan; tunai/QRIS/debit/transfer; harga mengikuti promo penerbit/kategori), tutup shift dengan kas pas, tutup hari setelah shift sore. Shift/hari lama yang tertinggal di usaha demo ikut ditutup. Penanda disimpan per shift sehingga aman bila terhenti; mengejar paling jauh 7 hari.
