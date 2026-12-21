@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.8] — 2026-12-21
+### Tampilan
+- **Tabel lurus di layar lebar**: judul kolom kini mengikuti perataan isinya (kolom angka rata kanan), berlaku otomatis untuk semua tabel Back Office & Admin.
+- **Dashboard**: chart Penjualan per Jam/Hari bisa ditampilkan sebagai **Batang / Garis / Area** (tombol di pojok chart, diingat per perangkat; bawaan Batang). Channel Penjualan tetap donat.
+
 ## [1.2.7] — 2026-12-21
 ### Dashboard
 - Persentase **"vs periode sebelumnya"** di kartu KPI (Penjualan, Transaksi, Rata-rata, Tamu) bisa **dinyalakan/dimatikan** lewat tombol **% Bandingkan** di samping pilihan tanggal. Pilihan diingat per perangkat/browser (bawaan: **mati**, persentase disembunyikan).

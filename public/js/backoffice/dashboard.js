@@ -19,7 +19,7 @@ BO.page('dashboard', {
             <div id="d-attn"></div>
             <div id="d-kpi" class="grid grid-cols-2 xl:grid-cols-5 gap-4"></div>
             <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 mt-4">
-                <div class="card p-4 xl:col-span-2"><div class="flex justify-between items-center"><h3 class="font-bold" id="d-chart-title">Penjualan per Jam</h3><span class="text-xs text-stone-500">per outlet</span></div><div class="h-64 mt-2"><canvas id="d-chart-main"></canvas></div></div>
+                <div class="card p-4 xl:col-span-2"><div class="flex justify-between items-center"><h3 class="font-bold" id="d-chart-title">Penjualan per Jam</h3><div class="flex items-center gap-2"><span class="text-xs text-stone-500 hidden sm:inline">per outlet</span><div id="d-chart-type" class="flex bg-stone-100 rounded-lg p-0.5 text-xs">${[['bar', 'fa-chart-column', 'Batang'], ['line', 'fa-chart-line', 'Garis'], ['area', 'fa-chart-area', 'Area']].map(([k, ic, l]) => `<button type="button" data-t="${k}" class="px-2 py-1 rounded-md font-semibold" title="Tampilkan sebagai ${l.toLowerCase()}"><i class="fas ${ic}"></i><span class="hidden md:inline ml-1">${l}</span></button>`).join('')}</div></div></div><div class="h-64 mt-2"><canvas id="d-chart-main"></canvas></div></div>
                 <div class="card p-4"><h3 class="font-bold">Channel Penjualan</h3><div class="h-64 mt-2"><canvas id="d-chart-channel"></canvas></div></div>
             </div>
             <div class="card mt-4 overflow-hidden">
@@ -36,6 +36,9 @@ BO.page('dashboard', {
                     <div class="card p-4"><h3 class="font-bold mb-3">Metode Pembayaran</h3><div id="d-pay" class="space-y-2 text-sm"></div></div>
                 </div>
             </div>`;
+        const typeBtns = () => $$('#d-chart-type [data-t]').forEach(b => { const on = b.dataset.t === this.chartType(); b.classList.toggle('bg-white', on); b.classList.toggle('text-brand-600', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('text-stone-500', !on); b.setAttribute('aria-pressed', String(on)); });
+        typeBtns();
+        $$('#d-chart-type [data-t]').forEach(b => b.onclick = () => { Store.set('bo_chart_main', b.dataset.t); typeBtns(); if (this.data) this.drawCharts(this.data); });
         const reload = BO.live(() => this.load(view, true));
         BO.on('sale.new', s => { this.prependSale(s); reload(); });
         BO.on('presence', () => reload());
@@ -115,6 +118,9 @@ BO.page('dashboard', {
         while (tb.children.length > 12) tb.lastElementChild.remove();
     },
 
+    /** Tipe chart utama: bar (batang bertumpuk) | line (garis per outlet) | area (area bertumpuk); diingat per perangkat */
+    chartType() { const t = Store.get('bo_chart_main'); return ['bar', 'line', 'area'].includes(t) ? t : 'bar'; },
+
     drawCharts(d) {
         this.charts.forEach(c => c.destroy());
         this.charts = [];
@@ -133,10 +139,16 @@ BO.page('dashboard', {
             for (let h = minH; h <= maxH; h++) labels.push(h);
             series = outlets.map(o => labels.map(h => (d.hourly.find(r => r.hour === h && r.outlet_id === o.id) || {}).total || 0));
         }
+        const kind = this.chartType(), bar = kind === 'bar', area = kind === 'area', stacked = kind !== 'line';
         this.charts.push(new Chart($('#d-chart-main'), {
-            type: 'bar',
-            data: { labels: multiDay ? labels.map(fmtDay) : labels.map(h => String(h).padStart(2, '0') + ':00'), datasets: outlets.map((o, i) => ({ label: o.name, data: series[i], backgroundColor: outletColor(o.id), borderRadius: 4 })) },
-            options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rp(c.raw)}` } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: v => v >= 1e6 ? v / 1e6 + ' jt' : v >= 1e3 ? v / 1e3 + ' rb' : v } } } }
+            type: bar ? 'bar' : 'line',
+            data: {
+                labels: multiDay ? labels.map(fmtDay) : labels.map(h => String(h).padStart(2, '0') + ':00'),
+                datasets: outlets.map((o, i) => bar
+                    ? { label: o.name, data: series[i], backgroundColor: outletColor(o.id), borderRadius: 4 }
+                    : { label: o.name, data: series[i], borderColor: outletColor(o.id), backgroundColor: area ? outletColor(o.id) + '55' : outletColor(o.id), fill: area ? (i ? '-1' : 'origin') : false, tension: 0.3, borderWidth: 2, pointRadius: labels.length > 31 ? 0 : 2, pointHoverRadius: 4 })
+            },
+            options: { maintainAspectRatio: false, interaction: { mode: bar ? 'nearest' : 'index', intersect: bar }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rp(c.raw)}` } } }, scales: { x: { stacked, grid: { display: false } }, y: { stacked, beginAtZero: true, ticks: { callback: v => v >= 1e6 ? v / 1e6 + ' jt' : v >= 1e3 ? v / 1e3 + ' rb' : v } } } }
         }));
         const chColors = ['#f97316', '#fdba74', '#16a34a', '#22c55e', '#f43f5e', '#0ea5e9', '#a855f7'];
         this.charts.push(new Chart($('#d-chart-channel'), {

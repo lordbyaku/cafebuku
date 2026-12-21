@@ -173,3 +173,34 @@ const PERM_LABEL = {
     soldout: 'Tandai menu habis', close_day: 'Tutup hari', kds: 'Layar dapur', reports: 'Lihat laporan', inventory: 'Kelola stok'
 };
 const ORDER_STATUS = { open: 'Terbuka', paid: 'Lunas', void: 'Batal', refunded: 'Refund', merged: 'Digabung' };
+
+// ---------- Tabel: judul kolom lurus dengan isinya ----------
+// Kolom angka rata kanan; judulnya ikut rata kanan agar tidak "melayang" di layar lebar.
+// Berlaku otomatis untuk semua table.tbl di Back Office & Admin (dipantau saat isi tabel berubah).
+(function alignTableHeads() {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    if (!/\/(backoffice|admin)\.html$/.test(location.pathname)) return;
+    let queued = false;
+    const run = () => {
+        queued = false;
+        document.querySelectorAll('table.tbl').forEach(t => {
+            const head = t.tHead && t.tHead.rows[t.tHead.rows.length - 1];
+            const body = t.tBodies[0];
+            if (!head || !body) return;
+            const n = head.cells.length;
+            const row = [...body.rows].find(r => r.cells.length === n && ![...r.cells].some(c => c.colSpan > 1));
+            if (!row) return;
+            for (let i = 0; i < n; i++) {
+                const th = head.cells[i];
+                if (th.colSpan > 1) continue;
+                const a = getComputedStyle(row.cells[i]).textAlign;
+                const right = a === 'right' || a === 'end', center = a === 'center';
+                if (th.classList.contains('!text-right') !== right) th.classList.toggle('!text-right', right);
+                if (th.classList.contains('!text-center') !== center) th.classList.toggle('!text-center', center);
+            }
+        });
+    };
+    const queue = () => { if (!queued) { queued = true; requestAnimationFrame(run); } };
+    new MutationObserver(queue).observe(document.documentElement, { childList: true, subtree: true });
+    queue();
+})();
