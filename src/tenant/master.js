@@ -36,7 +36,14 @@ export function getOutlet(t, id) {
     return o;
 }
 
-export const channels = t => t.db.getMeta('channels', DEFAULT_CHANNELS);
+/** Channel & metode bayar milik toko online: tidak bisa dipilih kasir (active: false), hanya untuk laporan. */
+export const WEB_CHANNEL = { code: 'website', name: 'Website', type: 'online', markup_pct: 0, commission_pct: 0, active: false, system: true };
+export const GATEWAY_METHOD = { code: 'gateway', name: 'Payment Gateway', type: 'noncash', active: false, system: true };
+const hasWebshop = t => features(t).webshop || t.db.getMeta('webshop') !== null;
+export const channels = t => {
+    const list = t.db.getMeta('channels', DEFAULT_CHANNELS);
+    return hasWebshop(t) ? [...list.filter(c => c.code !== 'website'), WEB_CHANNEL] : list;
+};
 const SYSTEM_METHODS = DEFAULT_PAYMENT_METHODS.filter(m => m.system);
 /** Metode bayar tersimpan + metode sistem (Tukar barang, Voucher, DP Pre-order) yang selalu ada & tidak bisa diubah. */
 export const paymentMethods = t => {
@@ -45,7 +52,7 @@ export const paymentMethods = t => {
         return s ? { ...m, type: 'noncash', system: true } : m;
     });
     for (const s of SYSTEM_METHODS) if (!list.some(m => m.code === s.code)) list.push(s);
-    return list;
+    return hasWebshop(t) ? [...list.filter(m => m.code !== 'gateway'), GATEWAY_METHOD] : list;
 };
 /** Metode bayar untuk kasir: metode sistem mengikuti fitur & jenis outlet. */
 /**
@@ -57,6 +64,7 @@ export function pendingBalances(t, outletId = null) {
     return {
         // pre-order terbuka (dengan/tanpa DP) tetap harus diselesaikan: dikabari, diambil, atau dibatalkan
         preorder: t.db.val(`SELECT COUNT(*) FROM preorders WHERE status IN ('open','ready')${o}`) || 0,
+        webshop: t.db.val(`SELECT COUNT(*) FROM web_orders WHERE status IN ('waiting','verifying','paid','packing','ready','shipped')${o}`) || 0,
         // voucher kedaluwarsa tidak bisa dipakai lagi → bukan alasan menahan menu
         giftcard: t.db.val("SELECT COUNT(*) FROM gift_cards WHERE status = 'active' AND balance > 0 AND (expires_on IS NULL OR expires_on >= ?)", businessDate(Date.now(), 420, 0)) || 0,
         // hak penitip belum dibayar ATAU buku titipan masih ada di rak (perlu dijual/ditarik) — 0/1, dibaca lewat indeks parsial
@@ -367,7 +375,7 @@ export function applyFeatures(t, full) {
     const F = globalThis.Features;
     const before = features(t);
     const target = F.resolve(F.sanitize(full));
-    const stored = Object.fromEntries(F.KEYS.filter(k => !target[k]).map(k => [k, false]));
+    const stored = F.diff(target);
     t.db.setMeta('features', stored);
     const after = features(t);
     if (before.inventory && !after.inventory) t.db.setMeta('inventory_paused_at', now());

@@ -5,7 +5,7 @@ import { pick } from '../lib/validate.js';
 import { businessDate } from '../lib/time.js';
 import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, can, features, requireFeature, memo, stockStamp } from './base.js';
 import { getOutlet, audit } from './master.js';
-import { moveStock, receiveCost, chunked, inList, priceRules, checkSupplierKind, supplierAllows } from './retail-core.js';
+import { moveStock, receiveCost, freeQty, chunked, inList, priceRules, checkSupplierKind, supplierAllows } from './retail-core.js';
 
 const { Retail } = globalThis;
 const now = () => Date.now();
@@ -34,6 +34,8 @@ export const productSpec = {
     consign_value: { type: 'raw', default: null },
     image_id: { type: 'str', max: 60, default: null },
     min_stock: { type: 'int', min: 0, max: 100000, default: 2 },
+    weight: { type: 'int', min: 0, max: 50000, default: 0, label: 'Berat (gram)' },
+    online: { type: 'bool', default: 1 },
     is_active: { type: 'bool', default: 1 }
 };
 
@@ -80,7 +82,7 @@ const outletsWithBooks = (t, a) => {
 const catalogRow = (p, s) => ({
     id: p.id, b: p.barcode, i: p.isbn, k: p.sku, n: p.name, a: p.author, pb: p.publisher, c: p.category_id, kd: p.kind,
     p: p.price, cp: p.compare_price, tx: p.taxable, sp: p.supplier_id, img: p.image_id, on: p.is_active,
-    q: s ? s.qty : 0, op: s ? s.price : null, sh: s ? s.shelf : '', mn: Retail.minOf(p, s)
+    q: freeQty(s), op: s ? s.price : null, sh: s ? s.shelf : '', mn: Retail.minOf(p, s)
 });
 
 export function registerRetail(router) {
@@ -112,7 +114,7 @@ export function registerRetail(router) {
     router.on('GET', '/products/:id/availability', (t, req, a, p) => {
         const prod = t.db.one('SELECT id, name, min_stock FROM products WHERE id = ?', Number(p.id));
         if (!prod) throw notFound('Produk tidak ditemukan');
-        const rows = t.db.all('SELECT o.id, o.name, o.address, o.phone, COALESCE(s.qty, 0) AS qty, s.shelf FROM outlets o LEFT JOIN product_stock s ON s.outlet_id = o.id AND s.product_id = ? WHERE o.is_active = 1 AND o.has_books = 1 ORDER BY o.id', prod.id);
+        const rows = t.db.all('SELECT o.id, o.name, o.address, o.phone, COALESCE(s.qty - s.reserved, 0) AS qty, s.shelf FROM outlets o LEFT JOIN product_stock s ON s.outlet_id = o.id AND s.product_id = ? WHERE o.is_active = 1 AND o.has_books = 1 ORDER BY o.id', prod.id);
         return { product: prod, outlets: rows };
     });
 
@@ -302,7 +304,9 @@ export function registerRetail(router) {
             const stock = num(r.stock, 'Stok', line);
             const min = num(r.min_stock, 'Stok minimum', line);
             const year = num(r.year, 'Tahun', line);
-            if ([price, compare, cost, stock, min, year].includes(undefined)) return;
+            const weight = num(r.weight, 'Berat (gram)', line);
+            if (weight < 0 || weight > 50000) return errors.push({ line, error: 'Berat harus 0–50000 gram' });
+            if ([price, compare, cost, stock, min, year, weight].includes(undefined)) return;
             if (price > 100000000) return errors.push({ line, error: 'Harga terlalu besar' });
             const category = String(r.category || '').trim().slice(0, 60);
             if (category && !cats.has(category.toLowerCase())) newCats.set(category.toLowerCase(), category);
@@ -314,7 +318,7 @@ export function registerRetail(router) {
             if (supplier && !sups.has(supplier.toLowerCase())) newSups.set(supplier.toLowerCase(), supplier);
             const id = (barcode && byCode.get(barcode)) || (isbn && byCode.get(isbn)) || (sku && bySku.get(sku)) || (!isbnRaw && !String(r.barcode || '').trim() && !sku && byName.get(name.toLowerCase())) || null;
             plan.push({
-                id, line, name, isbn, barcode, sku, price, compare, cost, stock, min, year, category, own, supplier,
+                id, line, name, isbn, barcode, sku, price, compare, cost, stock, min, year, weight, category, own, supplier,
                 author: String(r.author || '').trim().slice(0, 160), publisher: String(r.publisher || '').trim().slice(0, 100),
                 shelf: String(r.shelf || '').trim().slice(0, 30), kind: /^(atk|merch|non.?buku|alat)/i.test(String(r.kind || '')) ? 'merch' : 'book',
                 language: String(r.language || '').trim().slice(0, 30), format: String(r.format || '').trim().slice(0, 30)
@@ -341,7 +345,7 @@ export function registerRetail(router) {
                     ...(x.isbn ? { isbn: x.isbn } : {}), ...(x.barcode ? { barcode: x.barcode } : {}), ...(x.sku ? { sku: x.sku } : {}),
                     ...(x.year ? { year: x.year } : {}), ...(x.compare !== null ? { compare_price: x.compare || null } : {}), ...(x.min !== null ? { min_stock: x.min } : {}),
                     ...(x.category ? { category_id: cats.get(x.category.toLowerCase()) } : {}), ...(x.supplier ? { supplier_id: sups.get(x.supplier.toLowerCase()) } : {}),
-                    ...(x.language ? { language: x.language } : {}), ...(x.format ? { format: x.format } : {})
+                    ...(x.weight ? { weight: x.weight } : {}), ...(x.language ? { language: x.language } : {}), ...(x.format ? { format: x.format } : {})
                 };
                 if (x.id) {
                     if (!x.author) delete d.author; if (!x.publisher) delete d.publisher;

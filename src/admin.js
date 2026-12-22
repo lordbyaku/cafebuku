@@ -233,8 +233,8 @@ export const adminRouter = new Router()
         if (blocked.length && lic.state !== 'trial') throw bad(`${blocked.map(k => F.LIST.find(f => f.key === k).label).join(' & ')} hanya tersedia di paket Pro. Ubah paket tenant ke Pro terlebih dahulu.`, 'plan_required');
         const changes = F.LIST.filter(f => before[f.key] !== next[f.key]).map(f => `${f.label} ${next[f.key] ? 'aktif' : 'nonaktif'}`);
         if (!changes.length) return json({ features: tenantFeatures(t, env) });
-        // D1 = sumber kebenaran (pengaturan manual); hanya yang dimatikan disimpan → fitur baru otomatis aktif
-        const stored = Object.fromEntries(F.KEYS.filter(k => !next[k]).map(k => [k, false]));
+        // D1 = sumber kebenaran (pengaturan manual); hanya yang berbeda dari bawaan disimpan → fitur baru memakai bawaannya
+        const stored = F.diff(next);
         const nt = { ...t, features: Object.keys(stored).length ? JSON.stringify(stored) : null };
         await env.CORE.batch([
             env.CORE.prepare('UPDATE tenants SET features = ? WHERE id = ?').bind(nt.features, t.id),

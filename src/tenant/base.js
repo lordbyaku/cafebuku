@@ -111,7 +111,7 @@ export function requirePerm(a, perm, msg) {
     if (!can(a, perm)) throw forbidden(msg || 'Anda tidak punya izin untuk tindakan ini');
 }
 
-export const actorName = a => a.kind === 'user' ? a.name : a.kind === 'device' ? (a.staff ? a.staff.name : a.device_name) : 'sistem';
+export const actorName = a => a.kind === 'user' ? a.name : a.kind === 'device' ? (a.staff ? a.staff.name : a.device_name) : a.kind === 'web' ? a.name || 'Website' : 'sistem';
 
 export function licenseWritable(a) {
     return !a.lic || a.lic.w === 1;

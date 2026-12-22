@@ -4,7 +4,7 @@ import { bad, notFound, readJson, json, forbidden } from '../lib/http.js';
 import { businessDate, addDays } from '../lib/time.js';
 import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, outletInScope, requireFeature } from './base.js';
 import { getOutlet, audit } from './master.js';
-import { moveStock, receiveCost, productsByIds, stockByIds, checkSupplierKind } from './retail-core.js';
+import { freeQty, heldNote, moveStock, receiveCost, productsByIds, stockByIds, checkSupplierKind } from './retail-core.js';
 
 const now = () => Date.now();
 const uid = () => crypto.randomUUID();
@@ -81,8 +81,8 @@ function supplierReturn(t, a, b, { withdraw = false } = {}) {
     const stock = stockByIds(t, outletId, items.map(l => l.product_id));
     const products = productsByIds(t, items.map(l => l.product_id));
     for (const l of items) {
-        const have = (stock.get(l.product_id) || { qty: 0 }).qty;
-        if (l.qty > have) throw bad(`Stok "${l.name}" di outlet ini ${have} — tidak bisa meretur ${l.qty}`);
+        const have = freeQty(stock.get(l.product_id));
+        if (l.qty > have) throw bad(`Stok "${l.name}" di outlet ini ${have}${heldNote(stock.get(l.product_id))} — tidak bisa meretur ${l.qty}`);
         if (l.ownership === 'consign' && l.supplier_id !== sup.id) throw bad(`"${l.name}" adalah titipan supplier lain`);
         if (!l.cost && l.ownership === 'owned') l.cost = Math.round(products.get(l.product_id).cost);
         if (l.ownership === 'consign') l.cost = 0;
@@ -296,8 +296,8 @@ export function registerStockDocs(router) {
         const sup = supplierOf(t, b.supplier_id);
         let lines = b.items;
         if (b.all) {
-            lines = t.db.all(`SELECT p.id AS product_id, st.qty FROM products p JOIN product_stock st ON st.product_id = p.id
-                WHERE p.ownership = 'consign' AND p.supplier_id = ? AND st.outlet_id = ? AND st.qty > 0`, sup.id, outletId);
+            lines = t.db.all(`SELECT p.id AS product_id, st.qty - st.reserved AS qty FROM products p JOIN product_stock st ON st.product_id = p.id
+                WHERE p.ownership = 'consign' AND p.supplier_id = ? AND st.outlet_id = ? AND st.qty - st.reserved > 0`, sup.id, outletId);
             if (!lines.length) throw bad(`Tidak ada stok titipan ${sup.name} di outlet ini`);
         }
         const products = productsByIds(t, (Array.isArray(lines) ? lines : []).map(l => Number(l.product_id)));
@@ -331,8 +331,8 @@ export function registerStockDocs(router) {
         const items = cleanLines(t, b.items);
         const stock = stockByIds(t, from, items.map(l => l.product_id));
         for (const l of items) {
-            const have = (stock.get(l.product_id) || { qty: 0 }).qty;
-            if (l.qty > have) throw bad(`Stok "${l.name}" di cabang asal ${have} — tidak cukup untuk ${l.qty}`);
+            const have = freeQty(stock.get(l.product_id));
+            if (l.qty > have) throw bad(`Stok "${l.name}" di cabang asal ${have}${heldNote(stock.get(l.product_id))} — tidak cukup untuk ${l.qty}`);
             l.received = 0;
         }
         let d;

@@ -12,6 +12,7 @@
         { key: 'inventory', icon: 'fa-boxes-stacked', label: 'Bahan baku kafe & resep', desc: 'Bahan baku, resep, stok bahan otomatis, HPP menu kafe. Jika nonaktif: penjualan kafe tidak memotong stok bahan. Stok buku tidak terpengaruh.' },
         { key: 'marketing', icon: 'fa-tags', label: 'Promo, pelanggan & poin', desc: 'Promo otomatis/manual, data pelanggan, poin loyalitas. Diskon manual kasir tetap ada.' },
         { key: 'selforder', icon: 'fa-qrcode', label: 'Pesan mandiri (QR meja)', desc: 'Tamu memindai QR di meja, memilih menu, lalu mengirim pesanan; kasir menerima/menolak. Pembayaran tetap di kasir. Butuh fitur Meja.' },
+        { key: 'webshop', icon: 'fa-globe', label: 'Toko online (website)', off: true, desc: 'Website belanja buku yang memakai katalog, harga & stok POS; pesanan masuk ke Back Office dan tablet. Bawaan mati: aktifkan setelah Worker website dipasang. Jika dimatikan: website tutup, pesanan yang sudah masuk tetap bisa diselesaikan.' },
         { key: 'ai', icon: 'fa-robot', label: 'Mode AI panduan', desc: 'Mode AI di halaman panduan. Jika nonaktif: hanya pencarian panduan.' }
     ];
     const KEYS = LIST.map(f => f.key);
@@ -21,9 +22,13 @@
         let v = stored;
         if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
         const out = {};
-        for (const k of KEYS) out[k] = !(v && v[k] === false);
+        // fitur bertanda off: bawaan mati, aktif hanya bila dinyalakan admin
+        for (const f of LIST) out[f.key] = f.off ? !!(v && v[f.key] === true) : !(v && v[f.key] === false);
         return out;
     }
+
+    /** Yang disimpan ke database: hanya fitur yang berbeda dari bawaannya */
+    const diff = full => { const base = resolve(null), v = resolve(full); return Object.fromEntries(KEYS.filter(k => v[k] !== base[k]).map(k => [k, v[k]])); };
 
     /** Hanya simpan kunci yang dikenal, nilai boolean. */
     function sanitize(input) {
@@ -53,5 +58,5 @@
         return n * (Math.floor(m / 12) * p.yearly + (m % 12) * p.monthly);
     }
 
-    root.Features = { LIST, KEYS, PLANS, planOf, resolve, sanitize, effective, price };
+    root.Features = { LIST, KEYS, PLANS, planOf, resolve, diff, sanitize, effective, price };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

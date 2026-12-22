@@ -168,10 +168,12 @@ const OrdersView = {
         el.innerHTML = `<div class="h-full flex flex-col p-4"><div class="flex items-center gap-2 mb-4"><div class="inline-flex bg-stone-200/70 rounded-xl p-1"><button data-tab="open" class="tab ${this.tab === 'open' ? 'active' : ''}">Order terbuka (${open.length})</button><button data-tab="history" class="tab ${this.tab === 'history' ? 'active' : ''}">Riwayat hari ini</button></div>
             <span class="ml-auto"></span>
             ${Deposits.available() && POS.can('pay') ? '<button id="ov-deposit" class="btn-outline"><i class="fas fa-clipboard-list"></i>Pre-order & Voucher</button>' : ''}
+            ${WebOrders.available() ? '<button id="ov-web" class="btn-outline"><i class="fas fa-globe"></i>Pesanan website</button>' : ''}
             ${POS.outlet.has_books && (POS.can('refund') || POS.can('pay')) ? '<button id="ov-return" class="btn-outline"><i class="fas fa-rotate-left"></i>Retur / Tukar</button>' : ''}
             <button id="ov-new" class="btn-primary"><i class="fas fa-plus"></i>Order baru</button></div><div id="ov-body" class="flex-1 overflow-y-auto thin-scroll"></div></div>`;
         $$('[data-tab]', el).forEach(b => b.onclick = () => { this.tab = b.dataset.tab; this.render(); });
         const rt = $('#ov-return'); if (rt) rt.onclick = () => Returns.start();
+        const wb = $('#ov-web'); if (wb) wb.onclick = () => WebOrders.open();
         const dp = $('#ov-deposit'); if (dp) dp.onclick = () => Deposits.open();
         $('#ov-new').onclick = () => OrderView.newOrder();
         const body = $('#ov-body');

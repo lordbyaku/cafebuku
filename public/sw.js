@@ -13,11 +13,11 @@ const SHELL = [
     '/js/core/utils.js', '/js/core/api.js', '/js/core/idb.js', '/js/core/realtime.js', '/js/core/pwa.js',
     '/js/core/escpos.js', '/js/core/receipt.js', '/js/core/printer.js', '/js/core/xlsx.js',
     '/js/index.js',
-    '/js/pos/app.js', '/js/pos/sync.js', '/js/pos/order.js', '/js/pos/tables.js', '/js/pos/payment.js', '/js/pos/shift.js', '/js/pos/selforder.js', '/js/pos/catalog.js', '/js/pos/returns.js', '/js/pos/deposits.js',
+    '/js/pos/app.js', '/js/pos/sync.js', '/js/pos/order.js', '/js/pos/tables.js', '/js/pos/payment.js', '/js/pos/shift.js', '/js/pos/selforder.js', '/js/pos/catalog.js', '/js/pos/returns.js', '/js/pos/deposits.js', '/js/shared/weborder.js', '/js/pos/webshop.js',
     '/js/kds/app.js',
     '/js/backoffice/app.js', '/js/backoffice/dashboard.js', '/js/backoffice/transactions.js', '/js/backoffice/reports.js',
     '/js/backoffice/menu.js', '/js/backoffice/outlets.js', '/js/backoffice/staff.js', '/js/backoffice/inventory.js',
-    '/js/backoffice/marketing.js', '/js/backoffice/settings.js', '/js/backoffice/books.js', '/js/backoffice/bookstock.js', '/js/backoffice/bookfin.js', '/js/backoffice/deposits.js',
+    '/js/backoffice/marketing.js', '/js/backoffice/settings.js', '/js/backoffice/books.js', '/js/backoffice/bookstock.js', '/js/backoffice/bookfin.js', '/js/backoffice/deposits.js', '/js/backoffice/webshop.js',
     '/js/admin/ai.js', '/js/admin/system.js', '/js/admin/app.js',
     '/tutorial.html', '/syarat.html', '/privasi.html', '/js/tutorial-content.js', '/js/tutorial.js', '/js/tutorial-chat.js', '/js/shared/tutorial-search.js'
 ];

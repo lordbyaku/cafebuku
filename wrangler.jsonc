@@ -44,6 +44,8 @@
     "APP_URL": "https://buku.kebabdotcom.id",
     // Satu pemilik: tanpa langganan/batas outlet; pendaftaran hanya untuk penyiapan pertama
     "SINGLE_OWNER": "1",
+    // Alamat website toko online untuk tautan "Buka website" di Back Office. Isi setelah domainnya aktif: https://bukuguntingkertas.com
+    "SHOP_URL": "",
     // Alamat publik bucket foto (custom domain R2). Kosong = foto dilayani Worker dari R2 lewat /api/f/
     "MEDIA_URL": "",
     // SUPERADMIN_EMAILS (email admin) disimpan sebagai secret, bukan di sini: repo publik. `npx wrangler secret put SUPERADMIN_EMAILS`

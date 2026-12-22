@@ -1,0 +1,32 @@
+// Worker website toko online "Buku Gunting Kertas". Terpisah dari Worker POS, tetapi di akun Cloudflare yang sama.
+// Deploy: npm run shop:deploy   (Worker POS harus sudah di-deploy lebih dulu)
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "bukuguntingkertas",
+  "account_id": "df5d56f703ba536346999e5f1a4490f6",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  // Alamat percobaan https://bukuguntingkertas.<subdomain-akun>.workers.dev (tidak diindeks Google).
+  // Setelah domain aktif di Cloudflare: hapus tanda // pada "routes" di bawah, lalu ubah workers_dev menjadi false.
+  "workers_dev": true,
+  "preview_urls": false,
+  // "routes": [
+  //   { "pattern": "bukuguntingkertas.com", "custom_domain": true },
+  //   { "pattern": "www.bukuguntingkertas.com", "custom_domain": true }
+  // ],
+  "assets": { "directory": "./public", "binding": "ASSETS", "html_handling": "none", "not_found_handling": "none" },
+  // Database salinan katalog; dibuat otomatis oleh wrangler saat deploy pertama, tabelnya dibuat Worker sendiri
+  "d1_databases": [{ "binding": "DB", "database_name": "bukuguntingkertas-katalog" }],
+  // Sampul buku & bukti transfer memakai bucket POS
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "relapos-buku-media" }],
+  // Jalur internal ke POS (tanpa alamat publik)
+  "services": [{ "binding": "POS", "service": "relapos-buku", "entrypoint": "ShopApi" }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4102", "simple": { "limit": 40, "period": 60 } }],
+  "vars": {
+    "TENANT_ID": "1",
+    "SITE_URL": "https://bukuguntingkertas.com",
+    "MIDTRANS_PRODUCTION": "0"
+  },
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["*/5 * * * *"] }
+}

@@ -150,6 +150,8 @@ BO.page('books', {
                 { name: 'consign_value', label: 'Nilai skema (% atau Rp)', type: 'number', min: 0, step: 'any', value: p.consign_value ?? '', col: 1, nullable: true },
                 { name: 'taxable', label: 'Kena pajak ritel (mis. PPN ATK)', type: 'checkbox', value: p.taxable, col: 1 },
                 { name: 'is_active', label: 'Aktif dijual', type: 'checkbox', value: p.is_active, col: 1 },
+                { name: 'weight', label: 'Berat (gram)', type: 'number', min: 0, value: p.weight || '', col: 1, help: 'Untuk ongkir website. Kosong = berat bawaan di Toko Online' },
+                { name: 'online', label: 'Tampil di website (khusus buku)', type: 'checkbox', value: p.online ?? 1, col: 1 },
                 { name: 'description', label: 'Sinopsis / catatan', type: 'textarea', value: p.description, rows: 2 }
             ],
             onSubmit: async d => {
@@ -184,7 +186,7 @@ BO.page('books', {
     IMPORT_COLS: {
         'judul': 'name', 'nama': 'name', 'nama barang': 'name', 'isbn': 'isbn', 'barcode': 'barcode', 'sku': 'sku', 'pengarang': 'author', 'penulis': 'author', 'penerbit': 'publisher',
         'tahun': 'year', 'tahun terbit': 'year', 'kategori': 'category', 'harga': 'price', 'harga jual': 'price', 'harga coret': 'compare_price', 'harga beli': 'cost', 'hpp': 'cost',
-        'rak': 'shelf', 'stok': 'stock', 'stok awal': 'stock', 'stok minimum': 'min_stock', 'min stok': 'min_stock', 'kepemilikan': 'ownership', 'supplier': 'supplier', 'penitip': 'supplier',
+        'berat': 'weight', 'berat (gram)': 'weight', 'berat gram': 'weight', 'rak': 'shelf', 'stok': 'stock', 'stok awal': 'stock', 'stok minimum': 'min_stock', 'min stok': 'min_stock', 'kepemilikan': 'ownership', 'supplier': 'supplier', 'penitip': 'supplier',
         'jenis': 'kind', 'bahasa': 'language', 'format': 'format'
     },
     importDialog() {
@@ -218,7 +220,7 @@ BO.page('books', {
                     { name: 'Contoh Novel Senja', isbn: '9780306406157', author: 'Nama Pengarang', publisher: 'Nama Penerbit', year: 2025, category: 'Fiksi', price: 89000, compare_price: '', cost: 62000, shelf: 'A1', stock: 10, min_stock: 2, ownership: 'Beli putus', supplier: 'Distributor A', kind: 'Buku' },
                     { name: 'Pulpen Gel Hitam', isbn: '', author: '', publisher: '', year: '', category: 'Alat Tulis', price: 8000, compare_price: '', cost: 4000, shelf: 'K1', stock: 100, min_stock: 20, ownership: 'Beli putus', supplier: 'Grosir ATK', kind: 'ATK' }
                 ],
-                cols: [['Judul*', 'name'], ['ISBN', 'isbn'], ['Pengarang', 'author'], ['Penerbit', 'publisher'], ['Tahun', 'year'], ['Kategori', 'category'], ['Harga jual*', 'price', 'money'], ['Harga coret', 'compare_price', 'money'], ['Harga beli', 'cost', 'money'], ['Rak', 'shelf'], ['Stok awal', 'stock', 'int'], ['Stok minimum', 'min_stock', 'int'], ['Kepemilikan', 'ownership'], ['Supplier', 'supplier'], ['Jenis', 'kind']].map(([label, key, type]) => ({ label, key, type }))
+                cols: [['Judul*', 'name'], ['ISBN', 'isbn'], ['Pengarang', 'author'], ['Penerbit', 'publisher'], ['Tahun', 'year'], ['Kategori', 'category'], ['Harga jual*', 'price', 'money'], ['Harga coret', 'compare_price', 'money'], ['Harga beli', 'cost', 'money'], ['Rak', 'shelf'], ['Stok awal', 'stock', 'int'], ['Stok minimum', 'min_stock', 'int'], ['Kepemilikan', 'ownership'], ['Supplier', 'supplier'], ['Jenis', 'kind'], ['Berat (gram)', 'weight', 'int']].map(([label, key, type]) => ({ label, key, type }))
             }]
         });
     },

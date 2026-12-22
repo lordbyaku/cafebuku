@@ -110,6 +110,8 @@ async function handleApi(request, env, url, ctx) {
     throw notFound('Endpoint tidak ditemukan');
 }
 
+export { ShopApi } from './shop-entry.js'; // jalur internal Worker website (service binding)
+
 export default {
     async fetch(request, env, ctx) {
         const url = new URL(request.url);

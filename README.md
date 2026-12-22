@@ -20,6 +20,7 @@ Dokumen: [CHANGELOG.md](CHANGELOG.md) · PRD awal: `PRD OmniShelf POS — …md`
 | **Promo harga** | Diskon % per penerbit/kategori/pengarang/supplier/semua, periode & outlet; diskon terbesar yang dipakai, harga lama dicoret. |
 | **Keuangan** | Laba-Rugi Buku vs Kafe (HPP, hak supplier, komisi channel, selisih stok, biaya per departemen + biaya bersama yang dialokasikan menurut porsi pendapatan); penjualan per departemen. |
 | **Laporan buku** | Terlaris per judul/penerbit/pengarang/kategori/supplier, nilai persediaan, stok lambat, saran pemesanan ulang, konflik stok offline. |
+| **Toko online** | Website belanja buku (Worker terpisah, folder `shop/`): katalog, harga, promo & stok dari POS; ambil di toko atau kirim (ongkir per zona & berat); transfer bank dengan bukti, payment gateway Midtrans siap pakai; stok ditahan saat checkout; pesanan dikelola di Back Office & tablet. Lihat *Toko online*. |
 | **Multi-cabang aman** | Kasir & perangkat hanya untuk outlet-nya; manajer dibatasi outlet yang ditugaskan (dokumen, stok, laporan, order); settlement konsinyasi hanya untuk akses semua outlet. |
 
 Mode **satu pemilik** (`SINGLE_OWNER=1`): tanpa langganan/batas outlet. **Tidak ada pendaftaran publik** di halaman awal — usaha (tenant) baru dibuat admin di Superadmin → *Usaha baru*. API `/auth/register` hanya menerima pendaftaran pertama pada database kosong (dipakai skrip uji/demo), sesudahnya ditolak.
@@ -88,6 +89,45 @@ Data demo di **situs live** (hanya untuk akun **Workers Paid** — lihat *Kuota 
 - Lokal: isi `SUPERADMIN_EMAILS` di `.dev.vars`; skrip skenario/demo membuat akun admin lokal lewat `node scripts/superadmin.mjs <email> --local`.
 
 Catatan: aplikasi ini memakai Worker `relapos-buku`, D1 `relapos-buku-core`, R2 `relapos-buku-*`, dan cache service worker `relapos-buku-*`, sehingga tidak bercampur dengan ReLa POS walau di akun Cloudflare yang sama. Setelah dipakai, **jangan mengganti** nama Worker (data Durable Object terikat ke Worker), nama IndexedDB `relapos`, maupun salt HKDF di `src/lib/crypto.js`.
+
+## Toko online (website)
+Website **Buku Gunting Kertas** adalah Worker kedua, `bukuguntingkertas`, di folder `shop/`. Ia memanggil POS lewat *service binding* internal (`src/shop-entry.js`); POS tidak punya alamat publik baru.
+
+| Bagian | Isi |
+|---|---|
+| `shop/src/sync.js` | Menyalin katalog ke D1 website tiap 5 menit (hanya baris yang berubah). Pengunjung membaca salinan ini, jadi ramainya website tidak memakan kuota Durable Objects kasir. |
+| `shop/src/index.js`, `views.js` | Halaman (HTML dari server) dan API. Harga, stok & total selalu dihitung ulang oleh POS di keranjang dan checkout. |
+| `shop/src/midtrans.js` | Payment gateway (mati sampai secret dipasang). |
+| `src/tenant/webshop.js` | Sisi POS: pengaturan, tahan stok, pesanan, konfirmasi, status, pembatalan. |
+
+### Memasang website
+Urutannya penting: POS lebih dulu, karena website menunjuk ke Worker POS.
+1. `npm run deploy` (POS).
+2. `npm run shop:deploy` (website). Database katalognya dibuat otomatis pada deploy pertama. Bila wrangler menolak membuatnya: `npx wrangler d1 create bukuguntingkertas-katalog`, salin `database_id` ke `shop/wrangler.jsonc`, ulangi.
+3. Superadmin → usaha → **Fitur** → nyalakan *Toko online (website)*. Website terhubung ke usaha dengan id `TENANT_ID` di `shop/wrangler.jsonc` (bawaan `1`, usaha asli).
+4. Back Office → **Toko Online → Pengaturan toko** → isi WhatsApp, rekening, ongkir → buka toko.
+5. Uji di alamat `https://bukuguntingkertas.<subdomain>.workers.dev` yang tampil setelah deploy (sengaja tidak diindeks Google).
+
+Cron website memakai 1 jadwal; paket gratis Cloudflare membatasi 5 jadwal per akun.
+
+### Memakai domain bukuguntingkertas.com
+1. Cloudflare → *Add a domain* → `bukuguntingkertas.com` → ganti nameserver di tempat membeli domain → tunggu status **Active**.
+2. Di `shop/wrangler.jsonc`: hapus `//` pada blok `routes` dan ubah `workers_dev` menjadi `false` → `npm run shop:deploy`. Isi juga `SHOP_URL` di `wrangler.jsonc` POS agar tautan *Buka website* muncul di Back Office.
+3. (Opsional) pindahkan POS ke `pos.bukuguntingkertas.com`: **tambahkan** domain itu di `routes` pada `wrangler.jsonc` tanpa menghapus `buku.kebabdotcom.id`, lalu deploy. Tablet menyimpan data per alamat: tutup shift dan pastikan semua transaksi tersinkron, buka alamat baru di tablet, pairing ulang, baru hapus alamat lama.
+
+### Menyalakan Midtrans
+1. `npx wrangler secret put MIDTRANS_SERVER_KEY -c shop/wrangler.jsonc` (Server Key **Sandbox** untuk uji coba).
+2. Dashboard Midtrans → Settings → Payment → Notification URL: `https://bukuguntingkertas.com/api/midtrans`.
+3. Back Office → Toko Online → Pengaturan toko → nyalakan **Payment gateway**.
+4. Setelah uji coba berhasil: ganti secret dengan Server Key **Production** dan ubah `MIDTRANS_PRODUCTION` menjadi `"1"` di `shop/wrangler.jsonc`, lalu deploy.
+
+Notifikasi diperiksa tanda tangannya, lalu statusnya ditanyakan ulang ke Midtrans; nominal harus sama dengan tagihan. Uang yang masuk setelah pesanan batal tetap tercatat sebagai lunas agar tidak hilang; staf yang memutuskan refund.
+
+### Menjalankan & menguji lokal
+`npm run dev` di satu terminal, `npm run shop:dev` di terminal lain → http://localhost:8792. Skenario transaksi (31 skenario, database lokal kosong, syarat `shop/.dev.vars` ada di kepala skrip):
+```bash
+node scripts/shop-scenarios.mjs http://localhost:8787 http://localhost:8792
+```
 
 ## Backup & pemulihan
 **Status: aktif** (bucket `relapos-buku-backup`). Untuk instalasi baru: aktifkan R2 di dashboard → `npx wrangler r2 bucket create relapos-buku-backup` → binding `r2_buckets` di `wrangler.jsonc`.

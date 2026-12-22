@@ -641,6 +641,57 @@ export const MIGRATIONS = [
     CREATE INDEX IF NOT EXISTS idx_consign_pending ON consign_ledger(id) WHERE status = 'pending';
     CREATE INDEX IF NOT EXISTS idx_pstock_negative ON product_stock(outlet_id, qty) WHERE qty < 0;
     CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_logs(action, created_at);
+    `,
+    // Toko online: berat & tampil di website per judul, stok ditahan pesanan belum dibayar, pesanan website
+    `
+    ALTER TABLE products ADD COLUMN weight INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE products ADD COLUMN online INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE product_stock ADD COLUMN reserved INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE IF NOT EXISTS web_orders (
+        id TEXT PRIMARY KEY,
+        token TEXT NOT NULL UNIQUE,
+        client_key TEXT NOT NULL UNIQUE,
+        doc_no TEXT NOT NULL UNIQUE,
+        outlet_id INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','verifying','paid','packing','ready','shipped','done','cancelled','expired','refunded')),
+        held INTEGER NOT NULL DEFAULT 0,
+        customer_name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email TEXT DEFAULT '',
+        delivery TEXT NOT NULL,
+        address TEXT,
+        note TEXT DEFAULT '',
+        items TEXT NOT NULL,
+        subtotal INTEGER NOT NULL,
+        tax INTEGER NOT NULL DEFAULT 0,
+        shipping INTEGER NOT NULL DEFAULT 0,
+        total INTEGER NOT NULL,
+        weight INTEGER NOT NULL DEFAULT 0,
+        courier TEXT DEFAULT '',
+        resi TEXT DEFAULT '',
+        pay_method TEXT NOT NULL,
+        pay_url TEXT,
+        pay_ref TEXT,
+        proof_id TEXT,
+        proof_note TEXT,
+        proof_count INTEGER NOT NULL DEFAULT 0,
+        proof_at INTEGER,
+        order_id TEXT,
+        confirmed_by TEXT,
+        cancel_reason TEXT,
+        ip_hash TEXT DEFAULT '',
+        expires_at INTEGER NOT NULL,
+        paid_at INTEGER,
+        ready_at INTEGER,
+        done_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_web_orders_status ON web_orders(status, created_at);
+    CREATE INDEX IF NOT EXISTS idx_web_orders_created ON web_orders(created_at);
+    CREATE INDEX IF NOT EXISTS idx_web_orders_phone ON web_orders(phone, status);
+    CREATE INDEX IF NOT EXISTS idx_web_orders_ip ON web_orders(ip_hash, created_at);
+    CREATE INDEX IF NOT EXISTS idx_web_orders_order ON web_orders(order_id);
     `
 ];
 

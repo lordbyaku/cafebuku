@@ -18,3 +18,12 @@ test('paket: harga per outlet, Basic tanpa KDS/Inventori/QR', () => {
     assert.equal(Features.price('basic', 3, 1), 300000);
     assert.equal(Features.price('pro', 2, 12), 4000000);
 });
+
+test('fitur bawaan mati (toko online): hanya aktif bila dinyalakan, dan pilihan itu ikut tersimpan', () => {
+    assert.equal(Features.resolve(null).webshop, false);
+    assert.equal(Features.resolve('{"kds":false}').webshop, false);
+    const on = Features.diff({ ...Features.resolve(null), webshop: true, kds: false });
+    assert.deepEqual(on, { kds: false, webshop: true });
+    assert.equal(Features.resolve(JSON.stringify(on)).webshop, true);
+    assert.deepEqual(Features.diff(Features.resolve(null)), {});
+});

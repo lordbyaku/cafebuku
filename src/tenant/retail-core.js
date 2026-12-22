@@ -65,6 +65,15 @@ export function moveStock(t, m) {
     return row.qty;
 }
 
+/** Tahan (+) / lepas (−) stok untuk pesanan website yang belum dibayar. Stok fisik tidak berubah, stok tersedia berkurang. */
+export function holdStock(t, outletId, productId, qty) {
+    t.db.exec(`INSERT INTO product_stock (outlet_id, product_id, qty, reserved, updated_at) VALUES (?, ?, 0, MAX(0, ?), ?)
+        ON CONFLICT(outlet_id, product_id) DO UPDATE SET reserved = MAX(0, reserved + ?), updated_at = excluded.updated_at`, outletId, productId, qty, now(), qty);
+}
+/** Stok yang boleh dijual/dipindah: stok fisik dikurangi yang ditahan pesanan website. */
+export const freeQty = s => (s ? s.qty - (s.reserved || 0) : 0);
+export const heldNote = s => (s && s.reserved > 0 ? ` (${s.reserved} ditahan pesanan website)` : '');
+
 /** HPP rata-rata tertimbang (semua outlet) sebelum barang masuk dicatat. */
 export function receiveCost(t, productId, qtyIn, unitCost) {
     const p = t.db.one('SELECT cost FROM products WHERE id = ?', productId);
@@ -91,8 +100,8 @@ export function priceProduct(t, outlet, order, it, ctx, offline, a, today) {
     const pr = Retail.priceOf({ ...p, outlet_price: s ? s.price : null }, ctx.rules, outlet.id, today);
     if (!offline && !settings(t).allow_negative_stock) {
         const inOrder = (order.items || []).filter(i => i.status !== 'void' && Number(i.product_id) === p.id).reduce((x, i) => x + i.qty, 0);
-        const have = s ? s.qty : 0;
-        if (inOrder + it.qty > have) throw OpError('stock_insufficient', `Stok "${p.name}" di outlet ini ${Math.max(0, have)} — tidak cukup untuk ${inOrder + it.qty}. Cek stok cabang lain atau minta manajer menyesuaikan stok.`);
+        const have = freeQty(s);
+        if (inOrder + it.qty > have) throw OpError('stock_insufficient', `Stok "${p.name}" di outlet ini ${Math.max(0, have)}${heldNote(s)} — tidak cukup untuk ${inOrder + it.qty}. Cek stok cabang lain atau minta manajer menyesuaikan stok.`);
     }
     it.name = p.name;
     it.dept = 'book';
@@ -121,8 +130,8 @@ export function checkStockOnPay(t, o) {
     const stock = stockByIds(t, o.outlet_id, [...need.keys()]);
     const products = productsByIds(t, [...need.keys()]);
     for (const [id, q] of need) {
-        const have = stock.get(id) ? stock.get(id).qty : 0;
-        if (q > have) throw OpError('stock_insufficient', `Stok "${(products.get(id) || {}).name || id}" tinggal ${Math.max(0, have)}, di keranjang ${q}. Kurangi jumlahnya atau minta manajer menyesuaikan stok.`);
+        const have = freeQty(stock.get(id));
+        if (q > have) throw OpError('stock_insufficient', `Stok "${(products.get(id) || {}).name || id}" tinggal ${Math.max(0, have)}${heldNote(stock.get(id))}, di keranjang ${q}. Kurangi jumlahnya atau minta manajer menyesuaikan stok.`);
     }
 }
 

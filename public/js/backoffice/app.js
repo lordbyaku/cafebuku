@@ -61,7 +61,7 @@ const BO = {
             ['UTAMA'], ['dashboard', 'fa-chart-line', 'Dashboard'], ['transactions', 'fa-receipt', 'Transaksi'], ['reports', 'fa-file-lines', 'Laporan Penjualan'], ['finance', 'fa-scale-balanced', 'Keuangan Departemen'],
             ...(books ? [['TOKO BUKU'], ['books', 'fa-book', 'Katalog Buku'], ['bookstock', 'fa-boxes-stacked', 'Stok & Pembelian'], ['consign', 'fa-handshake', 'Konsinyasi'], ['bookreports', 'fa-chart-column', 'Laporan Buku']] : []),
             ...(cafe ? [['KAFE'], ['menu', 'fa-utensils', 'Menu & Harga'], ['inventory', 'fa-wheat-awn', 'Bahan Baku Kafe']] : []),
-            ['PELANGGAN'], ['marketing', 'fa-tags', 'Promo & Pelanggan'], ...(this.active('preorder') || this.active('giftcard') ? [['deposits', 'fa-ticket', 'Pre-order & Voucher']] : []),
+            ['PELANGGAN'], ['marketing', 'fa-tags', 'Promo & Pelanggan'], ...(this.active('preorder') || this.active('giftcard') ? [['deposits', 'fa-ticket', 'Pre-order & Voucher']] : []), ...(books ? [['webshop', 'fa-globe', 'Toko Online']] : []),
             ['OUTLET'], ['outlets', 'fa-store', this.has('tables') ? 'Outlet & Meja' : 'Outlet'], ['devices', 'fa-tablet-screen-button', 'Perangkat'], ['staff', 'fa-users', 'Staff & Akses'],
             ['LAINNYA'], ['settings', 'fa-gear', 'Pengaturan'], ['tutorial', 'fa-graduation-cap', 'Panduan & Training', '/tutorial.html']
         ].filter(n => !this.PAGE_FEATURE[n[0]] || this.active(this.PAGE_FEATURE[n[0]][0]))
@@ -97,7 +97,7 @@ const BO = {
     },
 
     // ---------------------------------------------------------------- router
-    PAGE_FEATURE: { marketing: ['marketing', 'Promo & Pelanggan'], inventory: ['inventory', 'Bahan Baku Kafe'], consign: ['consign', 'Konsinyasi'] },
+    PAGE_FEATURE: { marketing: ['marketing', 'Promo & Pelanggan'], inventory: ['inventory', 'Bahan Baku Kafe'], consign: ['consign', 'Konsinyasi'], webshop: ['webshop', 'Toko Online'] },
 
     async route() {
         const name = (location.hash.slice(1) || 'dashboard').split('/')[0];
@@ -129,6 +129,7 @@ const BO = {
             el.innerHTML = `<i class="fas fa-circle text-[7px] mr-1 ${s === 'online' ? 'blink' : ''}"></i>${s === 'online' ? 'Live' : s === 'connecting' ? 'Menyambung…' : 'Offline'}`;
         });
         this.rt.on('*', msg => (this.listeners[msg.type] || []).forEach(f => f(msg.data)));
+        this.rt.on('web.order', w => { if (['waiting', 'verifying', 'paid'].includes(w.status)) toast(w.status === 'waiting' ? `Pesanan website baru: ${w.doc_no}` : w.status === 'verifying' ? `Bukti transfer ${w.doc_no} perlu dicek` : `${w.doc_no} sudah dibayar`, 'info', 5000); });
         this.rt.connect();
         window.addEventListener('online', () => this.rt.reconnectNow());
     },

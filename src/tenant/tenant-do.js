@@ -10,6 +10,7 @@ import { registerRetail } from './retail.js';
 import { registerStockDocs } from './stockdocs.js';
 import { registerBookFinance } from './bookfin.js';
 import { registerDeposits } from './deposits.js';
+import { registerWebshop } from './webshop.js';
 import { registerSelfOrder, cleanupSelfOrders } from './selforder.js';
 import { businessDate } from '../lib/time.js';
 import { tenantFeatures } from '../license.js';
@@ -25,6 +26,7 @@ registerStockDocs(router);
 registerBookFinance(router);
 registerDeposits(router);
 registerSelfOrder(router);
+registerWebshop(router);
 router.on('POST', '/internal/media-migrate', async t => { const { migrateMedia } = await import('./master.js'); return migrateMedia(t, 500); }, { internal: true });
 router.on('GET', '/internal/demo', async t => { const { demoState } = await import('./demo.js'); return demoState(t); }, { internal: true });
 router.on('POST', '/internal/demo/config', async (t, req) => { const { demoConfig } = await import('./demo.js'); return demoConfig(t, (await req.json()).enabled); }, { internal: true });
@@ -39,7 +41,7 @@ router.on('POST', '/internal/restore', async (t, req) => {
 }, { internal: true });
 
 /** Event yang diteruskan ke perangkat back office (selain itu hanya ke perangkat outlet). */
-const USER_EVENTS = new Set(['sale.new', 'order.updated', 'presence', 'shift.updated', 'ticket.new']);
+const USER_EVENTS = new Set(['sale.new', 'order.updated', 'presence', 'shift.updated', 'ticket.new', 'web.order', 'web.updated']);
 
 export class TenantDO extends DurableObject {
     constructor(ctx, env) {

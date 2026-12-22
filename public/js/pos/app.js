@@ -218,6 +218,7 @@ const POS = {
         this.rt.on('ticket.updated', tk => { if (tk.status === 'ready') { this.beep(); toast(`🔔 ${tk.label} — ${tk.station} siap diantar`, 'success', 5000); } });
         this.rt.on('ticket.new', tk => { if (Printer.settings.kitchen === 'all') Printer.print({ label: 'Tiket ' + tk.ticket_no, lines: Receipt.kitchen(tk) }).catch(() => { }); });
         this.rt.on('shift.updated', s => { if (s.device_id === this.device.id) { this.shift = s.status === 'open' ? s : null; this.renderHeader(); } });
+        this.rt.on('web.order', w => WebOrders.onNew(w));
         this.rt.on('selforder.new', r => SelfOrders.onNew(r));
         this.rt.on('selforder.updated', r => SelfOrders.onUpdated(r));
         this.rt.on('revoked', () => this.onAuthLost({ code: 'device_revoked', message: 'Akses perangkat dicabut' }));

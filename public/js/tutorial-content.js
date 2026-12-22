@@ -899,6 +899,66 @@
 
         // ---------------------------------------------------------------------------------
         {
+            id: 'webshop', icon: 'fa-globe', title: 'Toko online (website)', roles: ['owner', 'manager', 'cashier'], minutes: 12,
+            desc: 'Buka toko online, cek bukti transfer, siapkan & kirim pesanan, ongkir, pembatalan, dan payment gateway.',
+            lessons: [
+                {
+                    title: 'Membuka toko online', roles: ['owner'], html: `
+                    ${where('Back Office → Toko Online → Pengaturan toko')}
+                    <p>Menu ini muncul setelah admin menyalakan fitur <b>Toko online (website)</b> di Superadmin.</p>
+                    <ol><li><b>Identitas</b>: nama toko, WhatsApp, alamat, jam buka.</li>
+                    <li><b>Pembayaran</b>: isi rekening bank untuk transfer.</li>
+                    <li><b>Stok</b>: pilih outlet sumber stok (Toko Utama). Hanya stok outlet itu yang dijual di website.</li>
+                    <li><b>Pengiriman</b>: ambil di toko dan/atau kirim. Isi tarif per kg tiap zona dari kurirmu; zona yang tarifnya kosong tidak dilayani.</li>
+                    <li>Nyalakan <b>Website menerima pesanan</b> → <b>Simpan</b>.</li></ol>
+                    ${table(['Yang diubah di POS', 'Tampil di website'], [
+                        ['Harga, promo, stok, judul baru, sampul, sinopsis', 'Otomatis, paling lama ±5 menit'],
+                        ['Harga & stok di keranjang dan checkout', 'Selalu dicek langsung ke POS saat itu juga'],
+                        ['Buku dinonaktifkan, atau <b>Tampil di website</b> dimatikan (Katalog Buku → Ubah)', 'Hilang dari website']
+                    ])}
+                    ${tip('Hanya produk berjenis Buku yang tampil; ATK/merch dan menu kafe tidak. Isi berat buku (gram) di Katalog Buku atau lewat impor Excel agar ongkir tepat.')}`
+                },
+                {
+                    title: 'Pesanan masuk: cek transfer sampai selesai', html: `
+                    ${where('Back Office → Toko Online → Pesanan · Kasir → Order → Pesanan website')}
+                    ${table(['Status', 'Artinya', 'Yang dilakukan'], [
+                        ['Belum dibayar', 'Stok sudah ditahan untuk pembeli', 'Tunggu. Lewat batas waktu → stok dilepas otomatis'],
+                        ['Cek bukti transfer', 'Pembeli mengirim foto bukti', 'Cocokkan dengan <b>mutasi rekening</b>, lalu <b>Uang sudah masuk</b> atau <b>Tolak bukti</b>'],
+                        ['Perlu disiapkan', 'Lunas; penjualan tercatat & stok dipotong', '<b>Mulai siapkan</b> → ambil buku dari rak'],
+                        ['Siap diambil / Dikirim', 'Menunggu pembeli', '<b>Kabari</b> lewat WhatsApp; isi kurir & nomor resi bila dikirim'],
+                        ['Selesai', 'Sudah diambil / diterima', '—']
+                    ])}
+                    ${warn('Foto bukti transfer bisa dipalsukan. Konfirmasi hanya setelah uangnya terlihat di mutasi rekening. Konfirmasi & pembatalan hanya untuk manajer atau pemilik; kasir menyiapkan dan menyerahkan buku.')}
+                    ${tip('Buku yang ditahan pesanan website tidak bisa dijual kasir, ditransfer, atau diretur ke supplier. Pesan stoknya: “… ditahan pesanan website”.')}`
+                },
+                {
+                    title: 'Pembatalan, refund & laporan', roles: ['owner', 'manager'], html: `
+                    <ul><li><b>Belum dibayar</b> → Batalkan: stok dilepas, tidak ada catatan penjualan.</li>
+                    <li><b>Sudah dibayar</b> → <b>Batal &amp; refund</b>: penjualan dibatalkan di laporan, buku kembali ke stok, hak penitip dikurangi. <b>Uangnya ditransfer balik sendiri</b> oleh toko.</li>
+                    <li>Pembeli transfer setelah batas waktu lewat → pesanan masih bisa dikonfirmasi selama stoknya ada.</li></ul>
+                    ${table(['Di laporan', 'Catatan'], [
+                        ['Channel', '<b>Website</b>, terpisah dari penjualan di toko'],
+                        ['Departemen', 'Semua masuk <b>Buku</b>; Kafe tidak terpengaruh'],
+                        ['Ongkir', 'Masuk omzet dan HPP dengan nilai sama, jadi laba tidak berubah'],
+                        ['Laci kasir', 'Tidak terpengaruh; uangnya di rekening, bukan tunai']
+                    ])}`
+                },
+                {
+                    title: 'Payment gateway (Midtrans)', roles: ['owner'], html: `
+                    <p>Pembeli bisa membayar dengan QRIS, e-wallet, virtual account, atau kartu, dan pesanan lunas otomatis tanpa cek mutasi. Selama belum aktif, website memakai transfer bank.</p>
+                    <ol><li>Daftar di Midtrans dan selesaikan verifikasi usaha.</li>
+                    <li>Admin memasang <b>Server Key</b> sebagai secret di Worker website (langkahnya di README bagian <i>Toko online</i>).</li>
+                    <li>Di dashboard Midtrans, isi alamat notifikasi: <b>https://bukuguntingkertas.com/api/midtrans</b>.</li>
+                    <li>Back Office → Toko Online → Pengaturan toko → nyalakan <b>Payment gateway</b> → Simpan.</li></ol>
+                    ${tip('Pembayaran online diberi batas paling lama 2 jam agar stok tidak lama tertahan. Refund uangnya dilakukan dari dashboard Midtrans.')}`
+                }
+            ],
+            quiz: [
+                { q: 'Pembeli mengirim foto bukti transfer. Apa yang dilakukan sebelum menekan "Uang sudah masuk"?', o: ['Melihat fotonya saja', 'Mengecek mutasi rekening', 'Menyiapkan bukunya'], a: 1, e: 'Foto bisa dipalsukan; yang menentukan adalah uang di rekening.' },
+                { q: 'Pesanan website belum dibayar sampai batas waktu. Apa yang terjadi?', o: ['Stok tetap ditahan', 'Stok dilepas otomatis dan pesanan berstatus tidak dibayar', 'Otomatis dianggap lunas'], a: 1, e: 'Stok langsung bisa dijual lagi.' }
+            ]
+        },
+        {
             id: 'finance', icon: 'fa-scale-balanced', title: 'Keuangan per departemen', roles: ['owner', 'manager'], minutes: 8,
             desc: 'Laba-rugi Buku vs Kafe, biaya operasional, laporan terlaris, nilai persediaan, stok lambat.',
             lessons: [

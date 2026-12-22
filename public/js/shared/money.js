@@ -75,7 +75,7 @@
         const out = { book: empty(), cafe: empty(), lines: {} };
         for (const it of items) {
             const d = out[isBook(it) ? 'book' : 'cafe'];
-            d.items++; d.qty += it.qty; d.gross += lineGross(it); d.item_discount += Math.min(it.discount || 0, lineGross(it));
+            d.items++; d.qty += it.ship ? 0 : it.qty; /* ongkir bukan barang */ d.gross += lineGross(it); d.item_discount += Math.min(it.discount || 0, lineGross(it));
         }
         for (const k of ['book', 'cafe']) out[k].subtotal = out[k].gross - out[k].item_discount;
         // diskon bill: Buku dihitung dulu, Kafe = sisanya (nol selisih)

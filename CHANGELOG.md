@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.3.0] — 2026-12-22
+### Toko online "Buku Gunting Kertas"
+- **Website belanja buku** (Worker terpisah di folder `shop/`): beranda, kategori, pencarian judul/penulis/ISBN dengan saran, halaman buku, keranjang, checkout satu halaman tanpa daftar akun, halaman pesanan, dan lacak pesanan. Buku tanpa foto mendapat sampul kolase otomatis.
+- **Terhubung ke POS**: katalog, harga, promo, dan stok Toko Utama. Harga & stok dicek ulang ke POS di keranjang dan checkout. Hanya buku yang tampil (ATK dan menu kafe tidak).
+- **Stok ditahan saat checkout** dan dilepas otomatis bila tidak dibayar sampai batas waktu. Buku yang ditahan tidak bisa dijual kasir, ditransfer, atau diretur ke supplier.
+- **Ambil di toko atau kirim**, ongkir per zona provinsi × berat. Ongkir masuk omzet dan HPP sama besar sehingga laba tidak berubah.
+- **Transfer bank** dengan unggah bukti dan konfirmasi manajer. **Payment gateway Midtrans** sudah dibuat, mati sampai kuncinya dipasang.
+- **Back Office → Toko Online**: pesanan (cek bukti, siapkan, resi, batal & refund, kabari lewat WhatsApp, cetak label) dan pengaturan toko. **Tablet kasir**: Order → *Pesanan website*.
+- Penjualan website tercatat di channel **Website**, departemen Buku, termasuk hak penitip konsinyasi.
+- Katalog Buku: kolom **Berat (gram)** (juga di impor Excel) dan **Tampil di website**.
+- Fitur bawaan **mati**; dinyalakan admin di Superadmin → Fitur.
+### Diperbaiki
+- Superadmin hanya menyimpan fitur yang dimatikan, sehingga fitur yang bawaannya mati tidak akan bisa dinyalakan.
+### Diuji
+- Toko online 31/31 skenario (`scripts/shop-scenarios.mjs`): stok ditahan vs kasir, rebutan buku terakhir, klik ganda, bukti transfer, hak akses, ongkir, pajak, konsinyasi, refund, promo berubah, notifikasi gateway palsu/telat/ganda (Midtrans tiruan), tutup hari.
+- Batas waktu bayar: 4 uji baru di `test/webshop.test.js`. Unit test 46/46, toko buku 30/30, regresi 133/133, saklar fitur 16 kombinasi tanpa error.
+- Belum diuji: Midtrans sungguhan (perlu akun) dan domain bukuguntingkertas.com.
+
 ## [1.2.9] — 2026-12-21
 ### Perbaikan chart
 - **Area tidak lagi bertumpuk**: tiap outlet diukur dari nol, jadi outlet dengan penjualan lebih besar (mis. Toko Utama) selalu tampil lebih tinggi. Sebelumnya garis teratas menunjukkan total tumpukan sehingga terlihat seperti outlet kecil lebih tinggi.

@@ -383,6 +383,7 @@ function onPaid(t, o, a, events) {
     const feat = features(t);
     const { byIng, costByItem } = usageOf(t, o);
     const consign = retailOnPaid(t, o, a, costByItem); // buku: stok per judul, HPP, konsinyasi
+    for (const i of o.items) if (i.ship) costByItem.set(i.id, i.cost); // ongkir website: HPP = ongkir (titipan kurir)
     o.consign_share = consign.consign_share || 0;
     o.consign_sales = consign.consign_sales || 0;
     addSales(t, o, 1, null, costByItem, consign);
@@ -494,7 +495,7 @@ function applyShiftOp(t, a, op, events) {
 }
 
 // ---------------------------------------------------------------- operasi order
-function applyOrderOp(t, a, op, approval, events) {
+export function applyOrderOp(t, a, op, approval, events) {
     let order = loadOrder(t, op.order_id);
     const outletId = order ? order.outlet_id : a.kind === 'device' ? Number(a.outlet_id) : Number(op.payload && op.payload.outlet_id);
     requireOutlet(a, outletId);
@@ -667,10 +668,11 @@ function applyOrderOp(t, a, op, approval, events) {
     if (type === 'order.refund') {
         next.refund_shift_id = a.kind === 'device' ? t.db.val("SELECT id FROM shifts WHERE device_id = ? AND status = 'open'", a.device_id) : null;
         const { costByItem } = usageOf(t, next);
-        for (const i of next.items) if (i.product_id && i.cost !== undefined) costByItem.set(i.id, i.cost);
+        for (const i of next.items) if ((i.product_id || i.ship) && i.cost !== undefined) costByItem.set(i.id, i.cost);
         const today = businessDate(now(), outlet.tz_offset_min, outlet.day_cutoff_hour);
         next.refund_date = today;
         retailOnRefund(t, next, a);
+        if (next.web_id) t.db.exec("UPDATE web_orders SET status = 'refunded', cancel_reason = ?, updated_at = ? WHERE id = ?", String(next.refund_reason || '').replace(/^Web: /, ''), now(), next.web_id);
         restoreDeposits(t, a, next);
         addSales(t, next, -1, today, costByItem, { consign_sales: next.consign_sales || 0, consign_share: next.consign_share || 0 });
         audit(t, outletId, 'refund', next.order_no, a, { reason: next.refund_reason, total: next.totals.total + (next.rounding || 0), approved_by: approval ? approval.name : null, approval_offline: approval && approval.offline ? true : undefined });
@@ -822,6 +824,38 @@ function splitOrder(t, a, op, src, ctx, events) {
     audit(t, src.outlet_id, 'split', src.order_no, a, { to: dst.order_no, items: p.items.length });
     events.push({ outlet_id: src.outlet_id, type: 'order.updated', data: src }, { outlet_id: src.outlet_id, type: 'order.updated', data: dst });
     return { order: src, created: dst };
+}
+
+/**
+ * Pesanan website yang sudah dibayar → order lunas. Harga dikunci seperti saat checkout (pembeli sudah membayar jumlah itu).
+ * Dipanggil di dalam transaksi oleh webshop.js setelah stok yang ditahan dilepas.
+ */
+export function settleWebOrder(t, a, w, { ref, shipItem }, events) {
+    const outlet = getOutlet(t, w.outlet_id), at = now();
+    const ctx = { outlet, at, staff_id: a.staff ? a.staff.id : null, device_id: null, offline: false };
+    let customerId = null;
+    if (features(t).marketing) {
+        const local = '0' + w.phone.slice(2);
+        const c = t.db.one('SELECT id FROM customers WHERE phone IN (?, ?, ?) ORDER BY id LIMIT 1', local, w.phone, '+' + w.phone);
+        customerId = c ? c.id : t.db.insert('customers', { name: w.customer_name, phone: local, email: w.email || '', note: 'Dari website', created_at: at }).id;
+    }
+    let o = OrderOps.apply(null, {
+        type: 'order.open',
+        payload: { id: w.id, order_no: w.doc_no, type: 'online', channel: 'website', outlet_id: outlet.id, business_date: businessDate(at, outlet.tz_offset_min, outlet.day_cutoff_hour), customer_id: customerId, customer_name: w.customer_name, note: w.note || '' }
+    }, ctx);
+    const items = w.items.map(l => ({ id: 'p' + l.id, product_id: l.id, dept: 'book', station: 'Ritel', name: l.name, qty: l.qty, price: l.price, base_price: l.price, list_price: l.list_price, barcode: l.barcode, taxable: l.taxable, mods: [] }));
+    o = OrderOps.apply(o, { type: 'order.add_items', payload: { items: shipItem ? [...items, shipItem] : items } }, ctx);
+    const total = Money.calc(o, outlet).total;
+    if (total !== w.total) audit(t, outlet.id, 'web_total_mismatch', w.doc_no, a, { web: w.total, pos: total }); // pajak outlet diubah setelah checkout
+    const method = w.pay_method === 'gateway' ? { code: 'gateway', name: 'Payment Gateway' } : paymentMethods(t).find(m => m.code === 'transfer') || { code: 'transfer', name: 'Transfer' };
+    o = OrderOps.apply(o, { type: 'order.pay', payload: { payments: [{ method: method.code, name: method.name, type: 'noncash', amount: total, ref: ref || '' }] } }, ctx);
+    const ship = o.items.find(i => i.id === 'ongkir');
+    if (ship) { ship.ship = 1; ship.cost = ship.price; }
+    o.web_id = w.id;
+    onPaid(t, o, a, events);
+    saveOrder(t, o);
+    events.push({ outlet_id: outlet.id, type: 'order.updated', data: o });
+    return o;
 }
 
 /** Persetujuan manager (PIN) untuk void/diskon/refund. */
