@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.2] — 2026-12-23
+### Toko online: tampilan kaca
+- Desain baru: latar kolase kertas potong dengan panel **glassmorphism** (kaca buram) untuk isi, dan **liquid glass** (kaca yang membiaskan) untuk header, kotak pencarian, dan menu bawah. Struk pesanan tetap berupa kertas.
+- **HP**: menu bawah Beranda, Koleksi, Lacak, Keranjang (dengan jumlah buku); tombol beli melayang di halaman buku; rak buku di beranda digeser ke samping; kategori dua kolom; baris keranjang lebih ringkas.
+- Efek bias hanya tampil di Chrome, Edge, dan browser Chromium lain. Safari dan Firefox menampilkan kaca buram biasa. Pengaturan "kurangi transparansi" dan "kurangi gerakan" di perangkat dihormati.
+- Hanya Worker website yang berubah (`npm run shop:deploy`); alur belanja, API, dan POS tidak berubah.
+### Diuji
+- Toko online 31/31 skenario di database terpisah. Tampilan dicek di lebar 320, 375, 768, dan 1280 px. Kontras teks terendah 4,8:1.
+
 ## [1.3.1] — 2026-12-23
 ### Hemat pembacaan baris (kuota Cloudflare Durable Objects)
 - Cek shift terbuka, "perlu perhatian", rekap shift, tutup hari, dan Layar Dapur tidak lagi membaca seluruh riwayat (indeks parsial baru + kueri dibatasi). Tampilan tidak berubah.

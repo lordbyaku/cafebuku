@@ -16,7 +16,7 @@
         add(id, n) { const v = this.read(), x = v.find(i => i.id === id); if (x) x.qty = Math.min(MAX, x.qty + n); else v.push({ id, qty: Math.min(MAX, n) }); this.save(v); },
         set(id, n) { this.save(n > 0 ? this.read().map(x => x.id === id ? { id, qty: n } : x) : this.read().filter(x => x.id !== id)); }
     };
-    function badge() { const n = cart.read().reduce((s, x) => s + x.qty, 0), el = $('#cart-n'); if (!el) return; el.textContent = n; el.hidden = !n; el.parentElement.setAttribute('aria-label', `Keranjang, ${n} buku`); }
+    function badge() { const n = cart.read().reduce((s, x) => s + x.qty, 0); $$('.cart-n').forEach(el => { el.textContent = n; el.hidden = !n; el.parentElement.setAttribute('aria-label', `Keranjang, ${n} buku`); }); }
     let tt;
     function toast(html) { const el = $('#toast'); el.innerHTML = html; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 3500); }
     async function api(path, data, raw) {
@@ -44,6 +44,23 @@
         const cp = e.target.closest('[data-copy]');
         if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast('<span>Disalin</span>'); } catch { toast(`<span>Salin manual: ${esc(cp.dataset.copy)}</span>`); } }
     });
+
+    // Kaca cair: peta pembiasan seukuran elemen, dipakai sebagai filter latar. Hanya Chromium yang mendukung; browser lain memakai kaca buram biasa.
+    if (navigator.userAgentData && navigator.userAgentData.brands.some(b => b.brand === 'Chromium') && !matchMedia('(prefers-reduced-transparency: reduce)').matches) {
+        const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), all = $$('[data-lens]'), size = [];
+        svg.setAttribute('width', 0); svg.setAttribute('height', 0); svg.setAttribute('aria-hidden', 'true'); svg.style.position = 'absolute'; body.append(svg);
+        const slots = all.map(() => svg.appendChild(document.createElementNS(NS, 'g')));
+        const lens = (el, i) => {
+            const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight); if (!w || !h || size[i] === w + 'x' + h) return;
+            size[i] = w + 'x' + h;
+            const r = Math.min(h / 2, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0), rim = Math.min(18, h * .22);
+            const map = `<svg xmlns="${NS}" width="${w}" height="${h}"><defs><linearGradient id="x"><stop stop-color="#f00"/><stop offset="1" stop-color="#000"/></linearGradient><linearGradient id="y" x2="0" y2="1"><stop stop-color="#00f"/><stop offset="1" stop-color="#000"/></linearGradient><filter id="b" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="${rim / 2}"/></filter></defs><rect width="${w}" height="${h}" fill="#000"/><rect width="${w}" height="${h}" fill="url(#x)"/><rect width="${w}" height="${h}" fill="url(#y)" style="mix-blend-mode:screen"/><rect x="${rim}" y="${rim}" width="${w - 2 * rim}" height="${h - 2 * rim}" rx="${Math.max(0, r - rim)}" fill="#800080" filter="url(#b)"/></svg>`;
+            slots[i].innerHTML = `<filter id="lensa${i}" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feImage href="data:image/svg+xml,${encodeURIComponent(map)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${el.dataset.lens}" xChannelSelector="R" yChannelSelector="B"/></filter>`;
+            el.style.setProperty('--lens', `url(#lensa${i}) blur(${el.dataset.blur || 3}px) saturate(1.7)`);
+        };
+        const ro = new ResizeObserver(list => list.forEach(x => lens(x.target, all.indexOf(x.target))));
+        all.forEach(el => ro.observe(el));
+    }
 
     // saran pencarian
     $$('.search').forEach(f => {

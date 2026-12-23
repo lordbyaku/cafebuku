@@ -123,6 +123,9 @@ Cron website memakai 1 jadwal; paket gratis Cloudflare membatasi 5 jadwal per ak
 
 Notifikasi diperiksa tanda tangannya, lalu statusnya ditanyakan ulang ke Midtrans; nominal harus sama dengan tagihan. Uang yang masuk setelah pesanan batal tetap tercatat sebagai lunas agar tidak hilang; staf yang memutuskan refund.
 
+### Tampilan (kaca)
+Gaya ada di `shop/public/style.css`: `.glass` = kaca buram untuk panel isi, `.liquid` = kaca yang membiaskan untuk header, pencarian, dan menu bawah. Lensa biasnya dibuat di `shop/public/app.js` (atribut `data-lens` = kekuatan bias, `data-blur` = keburaman) dan hanya aktif di browser Chromium; browser lain otomatis memakai kaca buram. Latar kolase: `bg.svg` (layar lebar) dan `bg-m.svg` (HP tegak). Setelah mengubah CSS/JS, naikkan `?v=` di `shop/src/views.js`.
+
 ### Menjalankan & menguji lokal
 `npm run dev` di satu terminal, `npm run shop:dev` di terminal lain → http://localhost:8792. Skenario transaksi (31 skenario, database lokal kosong, syarat `shop/.dev.vars` ada di kepala skrip):
 ```bash
