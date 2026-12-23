@@ -132,7 +132,7 @@ node scripts/shop-scenarios.mjs http://localhost:8787 http://localhost:8792
 ## Backup & pemulihan
 **Status: aktif** (bucket `relapos-buku-backup`). Untuk instalasi baru: aktifkan R2 di dashboard → `npx wrangler r2 bucket create relapos-buku-backup` → binding `r2_buckets` di `wrangler.jsonc`.
 
-Setelah aktif: backup otomatis tiap tenant setiap malam 03:30 WIB (`tenant-<id>/<tanggal>.ndjson`; dijalankan ulang di hari yang sama = menimpa file hari itu; file > 35 hari dihapus otomatis) berisi semua data termasuk hash PIN, kunci persetujuan, dan foto menu.
+Setelah aktif: backup otomatis tiap tenant setiap malam 03:30 WIB (`tenant-<id>/<tanggal>.ndjson`; dijalankan ulang di hari yang sama = menimpa file hari itu; file > 35 hari dihapus otomatis) berisi semua data termasuk hash PIN, kunci persetujuan, dan foto menu. Malam tanpa perubahan data dilewati (tetap dibuat minimal seminggu sekali), jadi tanggal yang tidak ada di daftar berarti datanya sama dengan backup sebelumnya.
 Superadmin → klik tenant → **Backup**: "Backup sekarang" dan **Pulihkan** (ketik nama usaha untuk konfirmasi; keadaan sebelum pulih dicadangkan otomatis).
 Database inti (D1) punya Time Travel bawaan Cloudflare (pemulihan titik waktu 30 hari): `npx wrangler d1 time-travel restore relapos-buku-core --timestamp <waktu>`.
 
@@ -158,6 +158,7 @@ Pilihan B — Resend: `npx wrangler secret put RESEND_API_KEY` + isi `MAIL_FROM`
 Semua data usaha disimpan di Durable Objects (SQLite). Paket **gratis** membatasi pembacaan **±5 juta baris per hari untuk seluruh akun** (reset 00.00 UTC = 07.00 WIB). Bila habis, semua permintaan gagal dengan error 500 *"Exceeded allowed rows read in Durable Objects free tier"* (terlihat di Superadmin → Sistem) sampai kuota reset — data tetap aman.
 - Untuk pemakaian harian dengan katalog 10.000+ judul dan beberapa tablet, gunakan **Workers Paid (US$5/bulan, 25 miliar baris/bulan)**.
 - **Jangan** menjalankan `scripts/demo-buku.mjs --live` di akun paket gratis — pengisian 10.000 judul + ribuan transaksi menghabiskan kuota harian.
+- Sejak v1.3.1: cek shift, rekap shift, tutup hari & Layar Dapur tidak membaca seluruh riwayat, dan backup malam dilewati bila data tidak berubah.
 - Aplikasi dirancang hemat baca (v1.2.4): sinkron katalog tablet tiap 2 menit hanya membaca baris yang berubah, cek saldo/titipan memakai indeks parsial, dan hitungan total katalog/stok/nilai persediaan di-cache di memori Durable Object sampai katalog atau stok berubah. Ukur sendiri dengan `DEBUG_METRICS=1` di `.dev.vars` → header `x-rows-read` di setiap respons `/api/t/...`.
 
 ## Pemantauan

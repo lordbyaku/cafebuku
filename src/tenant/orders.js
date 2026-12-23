@@ -972,7 +972,7 @@ export function closeDay(t, a, outletId, bd) {
     if (bd && bd > today) throw bad('Hari bisnis itu belum berjalan');
     bd = bd || today;
     if (t.db.one('SELECT outlet_id FROM day_closes WHERE outlet_id = ? AND business_date = ?', outletId, bd)) throw bad('Hari ini sudah ditutup');
-    const open = t.db.all("SELECT order_no FROM orders WHERE outlet_id = ? AND status = 'open' AND business_date <= ?", outletId, bd).map(r => r.order_no);
+    const open = t.db.all("SELECT order_no FROM orders INDEXED BY idx_orders_open WHERE outlet_id = ? AND status = 'open' AND business_date <= ?", outletId, bd).map(r => r.order_no);
     if (open.length) throw new HttpError(409, `Masih ada ${open.length} order terbuka: ${open.slice(0, 5).join(', ')}. Selesaikan di kasir, atau batalkan dari Transaksi (status Terbuka).`, 'open_orders');
     // Hanya shift pada hari bisnis itu atau sebelumnya: shift hari berikutnya yang sudah dibuka tidak menghalangi tutup hari yang terlambat
     const shifts = t.db.all("SELECT staff_name FROM shifts WHERE outlet_id = ? AND status = 'open' AND business_date <= ?", outletId, bd).map(r => r.staff_name);
@@ -1039,7 +1039,11 @@ export function registerOrders(router) {
         const outlet = Number(url.searchParams.get('outlet') || a.outlet_id);
         requireOutlet(a, outlet);
         const active = t.db.all("SELECT * FROM kitchen_tickets WHERE outlet_id = ? AND status IN ('new','progress') AND created_at > ? ORDER BY created_at", outlet, now() - 16 * 3600000);
-        const recent = t.db.all("SELECT * FROM kitchen_tickets WHERE outlet_id = ? AND status IN ('ready','served') AND done_at > ? ORDER BY done_at DESC LIMIT 30", outlet, now() - 3 * 3600000);
+        // Cukup tiket terbaru per status (urut id lewat indeks), bukan seluruh riwayat outlet
+        const recent = t.db.all(`SELECT * FROM (
+                SELECT * FROM (SELECT * FROM kitchen_tickets WHERE outlet_id = ? AND status = 'ready' ORDER BY id DESC LIMIT 100)
+                UNION ALL SELECT * FROM (SELECT * FROM kitchen_tickets WHERE outlet_id = ? AND status = 'served' ORDER BY id DESC LIMIT 100)
+            ) WHERE done_at > ? ORDER BY done_at DESC LIMIT 30`, outlet, outlet, now() - 3 * 3600000);
         return { active: active.map(r => parseJson(r, ['items'])), recent: recent.map(r => parseJson(r, ['items'])) };
     });
 

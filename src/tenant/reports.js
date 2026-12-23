@@ -11,7 +11,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export function lastSaleOf(t, outletId) {
     t.lastSale ||= new Map();
     if (!t.lastSale.has(outletId)) {
-        const bd = t.db.val("SELECT business_date FROM orders WHERE outlet_id = ? ORDER BY business_date DESC LIMIT 1", outletId);
+        const bd = t.db.val("SELECT business_date FROM sales_daily WHERE outlet_id = ? AND trx > 0 ORDER BY business_date DESC LIMIT 1", outletId);
         t.lastSale.set(outletId, bd ? t.db.val("SELECT MAX(closed_at) FROM orders WHERE outlet_id = ? AND business_date = ? AND status = 'paid'", outletId, bd) : null);
     }
     return t.lastSale.get(outletId);

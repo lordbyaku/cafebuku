@@ -23,10 +23,23 @@ export function memo(t, key, stamp, fn) {
     return v;
 }
 
+const WRITE = /^\s*(INSERT|UPDATE|DELETE|REPLACE|WITH)\b/i;
+const OPS_WRITE = /^\s*(INSERT(\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM)\s+ops\b/i; // catatan operasi tidak ikut backup
+
 /** Pembungkus SQLite Durable Object. */
 export class DB {
-    constructor(sql) { this.sql = sql; this.cursors = null; }
+    constructor(sql) { this.sql = sql; this.cursors = null; this.changed = false; }
     exec(q, ...p) {
+        const c = this.raw(q, ...p);
+        // Tandai data berubah sejak backup terakhir (satu transaksi dengan perubahannya, jadi ikut batal bila transaksi batal)
+        if (!this.changed && WRITE.test(q) && !OPS_WRITE.test(q) && (c.rowsWritten > 0 || /\bRETURNING\b/i.test(q))) this.markChanged();
+        return c;
+    }
+    markChanged() { this.raw("INSERT OR IGNORE INTO meta (key, value) VALUES ('backup_changed', '1')"); }
+    /** Dipanggil di awal permintaan: bila penanda sudah tersimpan, penulisan berikutnya tidak perlu menandai lagi. */
+    loadChanged() { if (!this.changed) this.changed = this.val("SELECT 1 FROM meta WHERE key = 'backup_changed'") === 1; return this.changed; }
+    /** Jalankan tanpa menandai perubahan (catatan internal). */
+    raw(q, ...p) {
         const c = this.sql.exec(q, ...p.map(v => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v)));
         if (this.cursors) this.cursors.push(c); // pengukuran (DEBUG_METRICS)
         return c;
@@ -50,7 +63,13 @@ export class DB {
         const v = this.val('SELECT value FROM meta WHERE key = ?', key);
         return v === null ? fallback : JSON.parse(v);
     }
-    setMeta(key, value) { this.exec('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, JSON.stringify(value)); }
+    setMeta(key, value) {
+        const v = JSON.stringify(value);
+        if (this.val('SELECT value FROM meta WHERE key = ?', key) === v) return; // nilai sama: tidak perlu ditulis
+        this.exec('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, v);
+    }
+    /** Catatan internal: tidak dihitung sebagai perubahan data usaha. */
+    setMetaQuiet(key, value) { this.raw('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, JSON.stringify(value)); }
     counter(key) {
         return this.val('INSERT INTO counters (key, value) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET value = value + 1 RETURNING value', key);
     }

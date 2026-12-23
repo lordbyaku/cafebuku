@@ -692,6 +692,13 @@ export const MIGRATIONS = [
     CREATE INDEX IF NOT EXISTS idx_web_orders_phone ON web_orders(phone, status);
     CREATE INDEX IF NOT EXISTS idx_web_orders_ip ON web_orders(ip_hash, created_at);
     CREATE INDEX IF NOT EXISTS idx_web_orders_order ON web_orders(order_id);
+    `,
+    // Indeks hemat baca baris (kuota Durable Objects): shift terbuka per perangkat & outlet, refund per shift.
+    // Parsial, jadi hampir tidak menambah baris ditulis.
+    `
+    CREATE INDEX IF NOT EXISTS idx_shifts_open_device ON shifts(device_id) WHERE status = 'open';
+    CREATE INDEX IF NOT EXISTS idx_shifts_open_outlet ON shifts(outlet_id, business_date) WHERE status = 'open';
+    CREATE INDEX IF NOT EXISTS idx_orders_refund_shift ON orders(json_extract(data, '$.refund_shift_id')) WHERE status = 'refunded';
     `
 ];
 

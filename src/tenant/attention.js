@@ -19,8 +19,8 @@ export function attentionFor(t, outlets) {
         const days = t.db.all(`SELECT d, SUM(trx) AS trx, SUM(total) AS total FROM (
                 SELECT business_date AS d, trx, total FROM sales_daily WHERE outlet_id = ? AND business_date >= ? AND business_date < ?
                 UNION ALL SELECT business_date AS d, 0, 0 FROM shifts WHERE outlet_id = ? AND business_date >= ? AND business_date < ?
-            ) WHERE d NOT IN (SELECT business_date FROM day_closes WHERE outlet_id = ?) GROUP BY d ORDER BY d`,
-            o.id, since, today, o.id, since, today, o.id).map(r => ({ business_date: r.d, trx: r.trx || 0, total: r.total || 0 }));
+            ) WHERE d NOT IN (SELECT business_date FROM day_closes WHERE outlet_id = ? AND business_date >= ?) GROUP BY d ORDER BY d`,
+            o.id, since, today, o.id, since, today, o.id, since).map(r => ({ business_date: r.d, trx: r.trx || 0, total: r.total || 0 }));
         return {
             outlet_id: o.id, outlet_name: o.name, today,
             today_closed: !!t.db.one('SELECT 1 AS x FROM day_closes WHERE outlet_id = ? AND business_date = ?', o.id, today),

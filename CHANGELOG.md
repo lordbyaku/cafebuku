@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.1] — 2026-12-23
+### Hemat pembacaan baris (kuota Cloudflare Durable Objects)
+- Cek shift terbuka, "perlu perhatian", rekap shift, tutup hari, dan Layar Dapur tidak lagi membaca seluruh riwayat (indeks parsial baru + kueri dibatasi). Tampilan tidak berubah.
+- Catatan operasi lama dibersihkan seminggu sekali, bukan tiap malam.
+- **Backup harian** dilewati bila data usaha tidak berubah sejak backup terakhir (tetap dibuat minimal seminggu sekali).
+### Diperbaiki
+- **Backup usaha dengan data besar (di atas ±16 MB) gagal** karena R2 mewajibkan semua bagian unggahan berukuran sama. Sekarang ukurannya tepat sama.
+- Transaksi terakhir di Dashboard tidak lagi kosong saat hari berjalan baru berisi order yang belum dibayar.
+
 ## [1.3.0] — 2026-12-22
 ### Toko online "Buku Gunting Kertas"
 - **Website belanja buku** (Worker terpisah di folder `shop/`): beranda, kategori, pencarian judul/penulis/ISBN dengan saran, halaman buku, keranjang, checkout satu halaman tanpa daftar akun, halaman pesanan, dan lacak pesanan. Buku tanpa foto mendapat sampul kolase otomatis.

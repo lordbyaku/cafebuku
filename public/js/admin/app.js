@@ -47,7 +47,7 @@ const Admin = {
             const r = await API.get(`/admin/tenants/${id}/backups`);
             if (!r.enabled) { box.innerHTML = '<span class="text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>Penyimpanan backup (R2) belum diaktifkan. Lihat README → Backup.</span>'; $('#a-backup').disabled = true; return; }
             box.innerHTML = r.items.length ? r.items.slice(0, 40).map(b => `<div class="flex items-center gap-2 py-1 border-b border-stone-100"><span class="flex-1 font-mono">${esc(b.key.split('/')[1])}</span><span>${Math.ceil(b.size / 1024)} KB · ${fmtDateTime(b.uploaded)}</span><button data-restore="${esc(b.key)}" class="btn-light !py-1 !px-2 text-xs"><i class="fas fa-clock-rotate-left"></i>Pulihkan</button></div>`).join('')
-                : 'Belum ada backup. Backup otomatis berjalan setiap malam (03:30 WIB).';
+                : 'Belum ada backup. Backup otomatis berjalan setiap malam (03:30 WIB) bila ada perubahan data.';
             $$('#a-backups [data-restore]').forEach(b => b.onclick = async () => {
                 const v = await promptDialog('Pulihkan data dari backup?', { label: `Semua data ${t.name} akan diganti isi ${b.dataset.restore.split('/')[1]}. Keadaan sekarang dicadangkan dulu. Ketik nama usaha untuk melanjutkan:`, placeholder: t.name });
                 if (v === null) return;

@@ -68,16 +68,25 @@ export function* backupLines(t, { secrets = true } = {}) {
     }
 }
 
-/** Unggah backup ke R2 secara multipart (bagian ±8 MB). */
+const PART = 8 * 1024 * 1024;
+
+/** Unggah backup ke R2 secara multipart. Syarat R2: semua bagian kecuali terakhir berukuran SAMA PERSIS (≥ 5 MiB), dihitung dalam byte. */
 export async function backupToR2(t, bucket, key, meta = {}) {
     const up = await bucket.createMultipartUpload(key, { httpMetadata: { contentType: 'application/x-ndjson' }, customMetadata: meta });
     const parts = [];
-    let buf = [], size = 0, total = 0, lines = 0;
-    const flush = async () => { const body = buf.join(''); parts.push(await up.uploadPart(parts.length + 1, body)); total += body.length; buf = []; size = 0; };
+    const enc = new TextEncoder();
+    let buf = new Uint8Array(PART), size = 0, total = 0, lines = 0;
+    const flush = async () => { const body = buf.subarray(0, size); buf = new Uint8Array(PART); size = 0; total += body.length; parts.push(await up.uploadPart(parts.length + 1, body)); };
     try {
         for (const line of backupLines(t, { secrets: true })) {
-            buf.push(line + '\n'); size += line.length + 1; lines++;
-            if (size >= 8 * 1024 * 1024) await flush(); // ≥ 5 MiB per bagian (syarat R2)
+            const bytes = enc.encode(line + '\n');
+            lines++;
+            for (let at = 0; at < bytes.length;) {
+                const n = Math.min(PART - size, bytes.length - at);
+                buf.set(bytes.subarray(at, at + n), size);
+                size += n; at += n;
+                if (size === PART) await flush();
+            }
         }
         if (size || !parts.length) await flush();
         await up.complete(parts);
@@ -86,6 +95,28 @@ export async function backupToR2(t, bucket, key, meta = {}) {
         throw e;
     }
     return { key, size: total, rows: lines - 1 };
+}
+
+const FORCE_BACKUP_MS = 6.5 * 86400000; // data tidak berubah pun tetap dicadangkan ±tiap 7 hari (berkas lama dihapus setelah 35 hari)
+
+/** Perlu backup malam ini? Ya bila data berubah, backup sebelumnya terputus, atau yang terakhir sudah hampir seminggu. */
+export const backupDue = (db, at = Date.now()) => !!db.getMeta('backup_changed') || !!db.getMeta('backup_running') || at - db.getMeta('last_backup_at', 0) > FORCE_BACKUP_MS;
+
+/** Penanda dihapus SEBELUM membaca data, agar perubahan yang masuk selama backup berjalan ikut di backup berikutnya. */
+export async function trackBackup(db, run) {
+    const startedAt = Date.now();
+    db.setMetaQuiet('backup_running', 1);
+    db.raw("DELETE FROM meta WHERE key = 'backup_changed'");
+    db.changed = false;
+    try {
+        const res = await run();
+        db.setMetaQuiet('last_backup_at', startedAt);
+        db.raw("DELETE FROM meta WHERE key = 'backup_running'");
+        return res;
+    } catch (e) {
+        db.markChanged();
+        throw e;
+    }
 }
 
 /** Ekspor pemilik: JSON valid yang dialirkan (tanpa rahasia & foto). */

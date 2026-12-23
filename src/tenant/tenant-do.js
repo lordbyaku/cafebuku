@@ -14,7 +14,7 @@ import { registerWebshop } from './webshop.js';
 import { registerSelfOrder, cleanupSelfOrders } from './selforder.js';
 import { businessDate } from '../lib/time.js';
 import { tenantFeatures } from '../license.js';
-import { backupToR2, restoreFromStream } from './backup.js';
+import { backupToR2, restoreFromStream, backupDue, trackBackup } from './backup.js';
 
 const router = new Router();
 registerMaster(router);
@@ -35,6 +35,8 @@ router.on('POST', '/internal/push-stats', async t => { await t.pushStats(); retu
 router.on('POST', '/internal/backup', async (t, req) => t.backup((await req.json().catch(() => ({}))).key), { internal: true });
 router.on('POST', '/internal/restore', async (t, req) => {
     const { importAll } = await import('./master.js');
+    t.db.markChanged();
+    t.db.changed = true; // ditandai sekali di depan, bukan per baris
     const counts = await restoreFromStream(t, req.body, importAll);
     await t.pushStats();
     return { ok: true, counts };
@@ -75,6 +77,7 @@ export class TenantDO extends DurableObject {
             if (url.pathname === '/internal/init') return json(initTenant(this, await request.json()));
 
             // Pertahanan berlapis: konteks harus milik tenant pemilik penyimpanan ini
+            this.db.loadChanged();
             const owner = this.db.getMeta('tenant_id');
             if (owner && a.tid && Number(owner) !== Number(a.tid)) throw forbidden('Akses tenant tidak valid');
             if (a.kind === 'device' && this.db.one('SELECT device_id FROM revoked_devices WHERE device_id = ?', a.device_id)) {
@@ -180,7 +183,8 @@ export class TenantDO extends DurableObject {
         const tenantId = this.db.getMeta('tenant_id');
         const prefix = `tenant-${tenantId}/`;
         const key = customKey && String(customKey).startsWith(prefix) ? String(customKey) : `${prefix}${businessDate(Date.now(), 420, 0)}.ndjson`;
-        const res = await backupToR2(this, this.env.BACKUP, key, { tenant_id: String(tenantId) });
+        const run = () => backupToR2(this, this.env.BACKUP, key, { tenant_id: String(tenantId) });
+        const res = customKey ? await run() : await trackBackup(this.db, run);
         const cutoff = Date.now() - 35 * 86400000;
         const old = (await this.env.BACKUP.list({ prefix })).objects.filter(o => o.uploaded.getTime() < cutoff).map(o => o.key);
         if (old.length) await this.env.BACKUP.delete(old);
@@ -192,11 +196,15 @@ export class TenantDO extends DurableObject {
             const tenantId = this.db.getMeta('tenant_id');
             if (tenantId) {
                 await this.pushStats();
-                this.db.exec('DELETE FROM ops WHERE created_at < ?', Date.now() - 45 * 86400000);
+                // Catatan operasi > 45 hari: seminggu sekali (tanpa indeks waktu, tiap pembersihan membaca seluruh tabel)
+                if (Date.now() - this.db.getMeta('last_ops_purge', 0) > 6.5 * 86400000) {
+                    this.db.exec('DELETE FROM ops WHERE created_at < ?', Date.now() - 45 * 86400000);
+                    this.db.setMetaQuiet('last_ops_purge', Date.now());
+                }
                 cleanupSelfOrders(this);
                 const { migrateMedia } = await import('./master.js');
                 await migrateMedia(this, 200); // foto lama SQLite → R2
-                if (this.env.BACKUP) await this.backup();
+                if (this.env.BACKUP && backupDue(this.db)) await this.backup(); // dilewati bila data tidak berubah
             }
         } catch (e) {
             console.error('alarm gagal', e);

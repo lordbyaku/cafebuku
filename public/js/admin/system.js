@@ -8,7 +8,7 @@ const AdminSystem = {
             <div class="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
                 <div class="card p-4"><div class="text-xs text-stone-500">Error server 24 jam</div><div class="text-2xl font-extrabold ${e.day ? 'text-red-600' : 'text-emerald-600'}">${e.day}</div><div class="text-xs text-stone-500">${e.week} dalam 7 hari</div></div>
                 ${svc('Email (reset password)', !!s.email, s.email ? 'Aktif via ' + esc(s.email) : 'Belum aktif — "Lupa password" mengarahkan ke admin. Lihat README → Email.')}
-                ${svc('Backup harian (R2)', s.backup, s.backup ? 'Aktif, 03:30 WIB, disimpan 35 hari' : 'Belum aktif — aktifkan R2. Lihat README → Backup.')}
+                ${svc('Backup harian (R2)', s.backup, s.backup ? 'Aktif, 03:30 WIB bila data berubah (minimal seminggu sekali), disimpan 35 hari' : 'Belum aktif — aktifkan R2. Lihat README → Backup.')}
                 ${svc('Foto menu (R2)', s.media && !!s.media_url, s.media_url ? 'Domain gambar: ' + esc(s.media_url) : s.media ? 'R2 aktif, foto lewat Worker (/api/f). Pasang domain gambar & isi MEDIA_URL. <button id="sys-media" class="underline">Pindahkan foto lama sekarang</button>' : 'Belum aktif — foto disimpan di database usaha.')}
                 ${svc('Asisten AI', s.ai, s.ai ? 'Ada API key aktif' : 'Belum ada API key (tab Asisten AI)')}
             </div>
