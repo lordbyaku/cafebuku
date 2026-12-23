@@ -66,6 +66,10 @@ export function registerInventory(router) {
             requireOutlet(a, toOutlet);
             getOutlet(t, toOutlet);
         }
+        if (type === 'opname') { // baris kedua akan menimpa hitungan pertama
+            const seen = new Set();
+            for (const it of items) { const id = Number(it.ingredient_id); if (seen.has(id)) throw bad(`${(ings[id] || {}).name || 'Bahan'} diisi dua kali. Jumlahkan dulu, lalu isi satu baris saja.`, 'duplicate_item'); seen.add(id); }
+        }
         const note = String(body.note || '').slice(0, 200);
         const by = actorName(a);
         const result = [];

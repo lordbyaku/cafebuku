@@ -50,6 +50,18 @@ export async function pos(env, method, path, body) {
     return r.data;
 }
 
+/** Ambil pengaturan & tampilan toko saja (tanpa katalog) */
+export async function pullConfig(env, st) {
+    try {
+        const cfg = await pos(env, 'GET', '/config');
+        await setState(env, { config: cfg.config, categories: cfg.categories, config_at: Date.now() });
+        return cfg;
+    } catch (e) {
+        if (e.code === 'shop_closed') await setState(env, { config: { ...(st.config || {}), open: false }, synced_at: Date.now() });
+        throw e;
+    }
+}
+
 /** Tarik perubahan dari POS. Aman dijalankan berulang; satu jalan paling banyak MAX halaman (batas subrequest), sisanya jalan berikutnya. */
 export async function sync(env, { max = 12 } = {}) {
     const st = await getState(env);
@@ -57,16 +69,11 @@ export async function sync(env, { max = 12 } = {}) {
     await setState(env, { lock: Date.now() });
     try {
         await pos(env, 'POST', '/tick', {}).catch(() => { });
-        let cfg;
-        try { cfg = await pos(env, 'GET', '/config'); }
-        catch (e) {
-            if (e.code === 'shop_closed') await setState(env, { config: { ...(st.config || {}), open: false }, synced_at: Date.now() });
-            throw e;
-        }
+        const cfg = await pullConfig(env, st);
         // outlet atau promo berubah → hitung ulang semua harga (hanya baris yang berubah yang ditulis)
         const reset = st.stamp !== cfg.stamp;
         let since = reset ? 0 : st.since || 0, rows = 0, done = false;
-        await setState(env, { config: cfg.config, categories: cfg.categories, stamp: cfg.stamp, since });
+        await setState(env, { stamp: cfg.stamp, since });
         for (let i = 0; i < max && !done; i++) {
             const page = await pos(env, 'GET', `/catalog?since=${since}&limit=800`);
             if (page.pages.length) await env.DB.batch(page.pages.map(p => env.DB.prepare(UPSERT).bind(p)));

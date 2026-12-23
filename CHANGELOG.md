@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0] — 2026-12-23
+### Toko online: tampilan bisa diedit sendiri
+- Tab baru **Toko Online → Tampilan website** (pemilik): 5 tema warna, logo, judul & kalimat beranda, pengumuman, banner promo (gambar, link, tanggal tampil), rak buku pilihan, dan isi halaman Cara belanja, Retur, Privasi. Kalimat pembuka & pengumuman pindah ke tab ini dari Pengaturan toko.
+- **Lihat website** langsung menampilkan perubahan yang baru disimpan. Butuh `SHOP_URL` di `wrangler.jsonc`.
+### Chart
+- Chart bisa dibuka/diminimalkan dengan mengklik judulnya; diingat per perangkat. Laporan dan Keuangan Departemen awalnya tertutup, Dashboard awalnya terbuka. Chart kategori sekarang di atas tabel.
+### Kafe
+- **Supplier dipisah per departemen** (toko buku / bahan kafe / keduanya). Data lama dikelompokkan otomatis dari pemakaiannya; yang belum pernah dipakai tetap tampil di keduanya. Usaha demo mendapat 5 supplier kafe saat transaksi demo berjalan.
+- **Opname, waste, transfer**: bahan yang sudah dipilih tidak bisa dipilih lagi di baris lain. Server juga menolak opname dengan bahan ganda (sebelumnya baris kedua menimpa yang pertama).
+### Diuji
+- Unit test 51/51, toko online 32/32, buku & kafe 30/30, regresi ReLa 133/133 di database terpisah.
+
 ## [1.3.2] — 2026-12-23
 ### Toko online: tampilan kaca
 - Desain baru: latar kolase kertas potong dengan panel **glassmorphism** (kaca buram) untuk isi, dan **liquid glass** (kaca yang membiaskan) untuk header, kotak pencarian, dan menu bawah. Struk pesanan tetap berupa kertas.

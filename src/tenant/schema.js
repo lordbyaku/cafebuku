@@ -699,6 +699,13 @@ export const MIGRATIONS = [
     CREATE INDEX IF NOT EXISTS idx_shifts_open_device ON shifts(device_id) WHERE status = 'open';
     CREATE INDEX IF NOT EXISTS idx_shifts_open_outlet ON shifts(outlet_id, business_date) WHERE status = 'open';
     CREATE INDEX IF NOT EXISTS idx_orders_refund_shift ON orders(json_extract(data, '$.refund_shift_id')) WHERE status = 'refunded';
+    `,
+    // Supplier per departemen: 'book' (toko buku), 'cafe' (bahan kafe), 'both'. Data lama ditebak dari pemakaiannya;
+    // yang belum pernah dipakai tetap tampil di keduanya.
+    `
+    ALTER TABLE suppliers ADD COLUMN dept TEXT NOT NULL DEFAULT 'both';
+    UPDATE suppliers SET dept = 'book' WHERE kind <> 'regular' OR id IN (SELECT supplier_id FROM products WHERE supplier_id IS NOT NULL UNION SELECT supplier_id FROM stock_docs WHERE supplier_id IS NOT NULL);
+    UPDATE suppliers SET dept = CASE dept WHEN 'book' THEN 'both' ELSE 'cafe' END WHERE id IN (SELECT CAST(substr(ref, 10) AS INTEGER) FROM stock_moves WHERE ref LIKE 'supplier:%');
     `
 ];
 

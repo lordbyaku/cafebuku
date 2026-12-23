@@ -98,6 +98,7 @@ Website **Buku Gunting Kertas** adalah Worker kedua, `bukuguntingkertas`, di fol
 | `shop/src/sync.js` | Menyalin katalog ke D1 website tiap 5 menit (hanya baris yang berubah). Pengunjung membaca salinan ini, jadi ramainya website tidak memakan kuota Durable Objects kasir. |
 | `shop/src/index.js`, `views.js` | Halaman (HTML dari server) dan API. Harga, stok & total selalu dihitung ulang oleh POS di keranjang dan checkout. |
 | `shop/src/midtrans.js` | Payment gateway (mati sampai secret dipasang). |
+| `src/lib/shop-look.js` | Tampilan yang bisa diedit pemilik (tema, teks bawaan, banner, halaman info); dipakai POS dan website. |
 | `src/tenant/webshop.js` | Sisi POS: pengaturan, tahan stok, pesanan, konfirmasi, status, pembatalan. |
 
 ### Memasang website
@@ -126,8 +127,11 @@ Notifikasi diperiksa tanda tangannya, lalu statusnya ditanyakan ulang ke Midtran
 ### Tampilan (kaca)
 Gaya ada di `shop/public/style.css`: `.glass` = kaca buram untuk panel isi, `.liquid` = kaca yang membiaskan untuk header, pencarian, dan menu bawah. Lensa biasnya dibuat di `shop/public/app.js` (atribut `data-lens` = kekuatan bias, `data-blur` = keburaman) dan hanya aktif di browser Chromium; browser lain otomatis memakai kaca buram. Latar kolase: `bg.svg` (layar lebar) dan `bg-m.svg` (HP tegak). Setelah mengubah CSS/JS, naikkan `?v=` di `shop/src/views.js`.
 
+### Mengubah tampilan tanpa kode
+Back Office → **Toko Online → Tampilan website** (pemilik): tema warna, logo, teks beranda, banner promo terjadwal, rak buku pilihan, serta isi halaman Cara belanja, Retur, dan Privasi. Tombol **Lihat website** muncul setelah `SHOP_URL` diisi di `wrangler.jsonc` POS (boleh alamat `workers.dev`); lewat tombol itu (`?lihat=`) website langsung mengambil pengaturan terbaru tanpa menunggu sinkron 5 menit. Menambah tema: daftarkan di `src/lib/shop-look.js`, warnanya di `[data-theme]` pada `style.css`, dan latarnya `bg-<id>.svg` + `bg-<id>-m.svg`.
+
 ### Menjalankan & menguji lokal
-`npm run dev` di satu terminal, `npm run shop:dev` di terminal lain → http://localhost:8792. Skenario transaksi (31 skenario, database lokal kosong, syarat `shop/.dev.vars` ada di kepala skrip):
+`npm run dev` di satu terminal, `npm run shop:dev` di terminal lain → http://localhost:8792. Skenario transaksi (32 skenario, database lokal kosong, syarat `shop/.dev.vars` ada di kepala skrip):
 ```bash
 node scripts/shop-scenarios.mjs http://localhost:8787 http://localhost:8792
 ```

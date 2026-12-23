@@ -263,6 +263,7 @@
                     <li><b>KPI</b>: Penjualan, Transaksi, Rata-rata per transaksi, Tamu, Order terbuka — lengkap dengan perbandingan periode sebelumnya (persentase naik/turun). Tombol <b><i class="fas fa-percent"></i> Bandingkan</b> di samping pilihan tanggal menampilkan/menyembunyikan persentase itu; bawaannya mati (persentase disembunyikan) dan pilihan diingat di perangkat/browser masing-masing.</li>
                     <li><b>Chart Penjualan per Jam/Hari</b>: pilih tampilan <b>Batang</b> (bertumpuk per outlet — tinggi batang = total semua outlet), <b>Garis</b> (tren tiap outlet) atau <b>Area</b> (tiap outlet diukur dari nol, tidak ditumpuk — outlet dengan penjualan lebih besar selalu lebih tinggi) lewat tombol di pojok kanan chart; pilihan diingat per perangkat. Arahkan kursor ke chart untuk melihat nilai tiap outlet beserta <b>Total</b>-nya.</li>
                     <li><b>Chart di laporan</b> (Laporan Penjualan → Harian, Bulanan, Perbandingan; Keuangan Departemen → Penjualan per Departemen) juga punya tombol <b>Batang / Garis / Area</b> yang sama, masing-masing diingat per perangkat. Chart donat (Channel Penjualan, Kategori) tetap donat.</li>
+                    <li><b>Buka/minimalkan chart</b>: klik judul chart. Chart di laporan dan Keuangan Departemen awalnya tertutup agar tabel langsung terlihat; chart Dashboard awalnya terbuka. Pilihan diingat per perangkat.</li>
                     <li><b>Grafik</b> per jam (1 hari) atau per hari (beberapa hari), ditumpuk per outlet; grafik channel penjualan.</li>
                     <li><b>Performa & status outlet</b>: penjualan, kontribusi, perangkat online, shift buka, kasir aktif, transaksi terakhir. Klik baris untuk fokus ke outlet itu.</li>
                     <li><b>Transaksi terbaru</b> masuk otomatis (badge <b>Live</b>), baris hijau = baru saja.</li>
@@ -754,6 +755,7 @@
                 {
                     title: 'Pembelian, transfer & opname', html: `
                     ${where('Back Office → Stok & Pembelian')}
+                    <p>Tab Supplier di sini berisi pemasok <b>toko buku</b>. Pemasok bahan kafe ada di <b>Bahan Baku Kafe → Supplier</b>. Yang memasok keduanya: pilih <b>Dipakai untuk → Toko buku &amp; bahan kafe</b>.</p>
                     <p>Tentukan dulu <b>jenis supplier</b> di tab <b>Supplier</b> → Tambah/Ubah → <b>Jenis supplier</b>:</p>
                     ${table(['Jenis', 'Dipakai untuk'], [
                         ['<b>Beli putus</b>', 'Barang dibeli toko: masuk hutang & HPP. Hanya muncul di PO/penerimaan beli putus.'],
@@ -919,6 +921,21 @@
                     ${tip('Hanya produk berjenis Buku yang tampil; ATK/merch dan menu kafe tidak. Isi berat buku (gram) di Katalog Buku atau lewat impor Excel agar ongkir tepat.')}`
                 },
                 {
+                    title: 'Mengubah tampilan website', roles: ['owner'], html: `
+                    ${where('Back Office → Toko Online → Tampilan website')}
+                    ${table(['Bagian', 'Yang bisa diubah'], [
+                        ['<b>Tema warna</b>', 'Lima pilihan: Kertas lipat, Senja, Taman, Lavender, Kertas kraft'],
+                        ['<b>Logo</b>', 'PNG latar transparan paling baik. Nama toko di samping logo bisa disembunyikan'],
+                        ['<b>Teks beranda</b>', 'Judul besar, kalimat di bawahnya, dan pengumuman di atas semua halaman'],
+                        ['<b>Banner promo</b>', 'Paling banyak 6. Gambar, judul, keterangan, tombol, tujuan klik, dan tanggal tampil'],
+                        ['<b>Rak buku pilihan</b>', 'Paling banyak 12 buku, urutannya bisa diatur. Buku yang stoknya habis otomatis tidak tampil'],
+                        ['<b>Halaman info</b>', 'Cara belanja, Retur, dan Privasi']
+                    ])}
+                    <ol><li>Ubah yang perlu, lalu klik <b>Simpan tampilan</b>.</li><li>Klik <b>Lihat website</b> untuk langsung melihat hasilnya. Pengunjung lain melihatnya paling lama ±5 menit kemudian.</li></ol>
+                    ${tip('Ukuran gambar banner yang pas: 1600 × 1000 piksel (melebar). Kalau teks sudah ada di gambar, centang “Tampilkan gambarnya saja”.')}
+                    ${tip('Di halaman info, “## ” membuat subjudul, “- ” poin, “1. ” langkah, dan **teks** menjadi tebal; tombolnya tersedia di atas kotak isian. Tautan WhatsApp, alamat, dan jam buka bisa disisipkan dan ikut berubah bila datanya diganti di Pengaturan toko.')}`
+                },
+                {
                     title: 'Pesanan masuk: cek transfer sampai selesai', html: `
                     ${where('Back Office → Toko Online → Pesanan · Kasir → Order → Pesanan website')}
                     ${table(['Status', 'Artinya', 'Yang dilakukan'], [
@@ -1005,11 +1022,12 @@
                     ${where('Back Office → Bahan Baku Kafe → Stok (pilih outlet di header)')}
                     ${table(['Tombol', 'Fungsi'], [
                         ['<b>Pembelian</b>', 'Stok masuk dari supplier; isi harga per satuan → harga rata-rata bahan diperbarui otomatis'],
-                        ['<b>Opname</b>', 'Isi stok hasil hitung fisik; selisih dicatat otomatis'],
+                        ['<b>Opname</b>', 'Isi stok hasil hitung fisik; selisih dicatat otomatis. Bahan yang sudah dipilih tidak muncul lagi di baris lain'],
                         ['<b>Waste</b>', 'Bahan rusak/terbuang'],
                         ['<b>Transfer</b>', 'Kirim bahan ke outlet lain (stok berkurang di asal, bertambah di tujuan)']
                     ])}
-                    <p>Semua mutasi tercatat di tab <b>Riwayat Mutasi</b> (90 hari) dan bisa diekspor ke Excel.</p>`
+                    <p>Semua mutasi tercatat di tab <b>Riwayat Mutasi</b> (90 hari) dan bisa diekspor ke Excel.</p>
+                    <p>Tab <b>Supplier</b> di sini khusus pemasok bahan kafe, terpisah dari penerbit dan pemasok alat tulis.</p>`
                 },
                 {
                     title: 'HPP & margin', html: `

@@ -24,6 +24,17 @@ const ymdAdd = (ymd, n) => new Date(Date.parse(ymd + 'T00:00:00Z') + n * DAY).to
 /** jam lokal outlet → epoch ms */
 const at = (ymd, [h, m], tz) => Date.parse(ymd + 'T00:00:00Z') + (h * 60 + m) * MIN - tz * MIN;
 
+/** Supplier kafe untuk usaha demo (sekali saja; boleh diubah/dihapus sesudahnya) */
+const CAFE_SUPPLIERS = [['Kopi Priangan Roastery', '022-700-2001', 'Biji kopi, teh, bubuk cokelat & matcha'], ['Peternakan Susu Lembang Segar', '022-700-2002', 'Susu segar & telur, kirim tiap pagi'], ['Toko Bahan Kue Manis Rasa', '022-700-2003', 'Gula aren, croissant beku, cheesecake, roti'], ['Pasar Segar Cihapit', '0812-0000-2004', 'Lemon, pisang, kentang, beras, mie'], ['CV Kemasan Praktis', '022-700-2005', 'Cup, tutup, air mineral botol']];
+function demoSuppliers(t, s) {
+    if (s.cafe_suppliers) return;
+    if (t.db.one('SELECT id FROM ingredients LIMIT 1') && !t.db.one("SELECT id FROM suppliers WHERE dept = 'cafe' LIMIT 1")) {
+        for (const [name, phone, note] of CAFE_SUPPLIERS) t.db.insert('suppliers', { name, phone, note, kind: 'regular', dept: 'cafe', pay_terms: 14 });
+    }
+    s.cafe_suppliers = 1;
+    t.db.setMeta('demo_daily', s);
+}
+
 export const demoState = t => t.db.getMeta('demo_daily', { enabled: false });
 
 /** Aktif/nonaktifkan. Saat diaktifkan, penanda mulai dari pesanan terakhir (atau sekarang). */
@@ -46,6 +57,7 @@ export function demoConfig(t, enabled) {
 export async function demoTick(t, { devices, lic, until = Date.now() }) {
     const s = demoState(t);
     if (!s.enabled) return { skipped: 'disabled' };
+    demoSuppliers(t, s);
     const out = { orders: 0, shifts_opened: 0, shifts_closed: 0, days_closed: 0, outlets: [] };
     let from = Math.max(s.cursor || until, until - MAX_CATCHUP_DAYS * DAY);
     if (from >= until) return { ...out, cursor: s.cursor };

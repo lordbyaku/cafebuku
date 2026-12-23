@@ -18,9 +18,9 @@ BO.page('dashboard', {
         view.innerHTML = `
             <div id="d-attn"></div>
             <div id="d-kpi" class="grid grid-cols-2 xl:grid-cols-5 gap-4"></div>
-            <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 mt-4">
-                <div class="card p-4 xl:col-span-2"><div class="flex justify-between items-center"><h3 class="font-bold" id="d-chart-title">Penjualan per Jam</h3><div class="flex items-center gap-2"><span class="text-xs text-stone-500 hidden sm:inline">per outlet</span>${BOChart.toggle('main')}</div></div><div class="h-64 mt-2"><canvas id="d-chart-main"></canvas></div></div>
-                <div class="card p-4"><h3 class="font-bold">Channel Penjualan</h3><div class="h-64 mt-2"><canvas id="d-chart-channel"></canvas></div></div>
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 mt-4 items-start">
+                ${BOChart.card('main', 'Penjualan per Jam', 'd-chart-main', { cls: 'xl:col-span-2', open: true, note: 'per outlet' })}
+                ${BOChart.card('channel', 'Channel Penjualan', 'd-chart-channel', { cls: '', open: true, kinds: false })}
             </div>
             <div class="card mt-4 overflow-hidden">
                 <div class="p-4 flex justify-between items-center"><h3 class="font-bold">Performa & Status Outlet</h3><span class="text-xs text-stone-500">klik baris untuk fokus</span></div>
@@ -36,7 +36,7 @@ BO.page('dashboard', {
                     <div class="card p-4"><h3 class="font-bold mb-3">Metode Pembayaran</h3><div id="d-pay" class="space-y-2 text-sm"></div></div>
                 </div>
             </div>`;
-        BOChart.bind('main', 'bar', () => this.data && this.drawCharts(this.data));
+        for (const k of ['main', 'channel']) BOChart.mount(k, { open: true }, () => this.data && this.drawCharts(this.data));
         const reload = BO.live(() => this.load(view, true));
         BO.on('sale.new', s => { this.prependSale(s); reload(); });
         BO.on('presence', () => reload());
@@ -121,7 +121,7 @@ BO.page('dashboard', {
         this.charts.forEach(c => c.destroy());
         this.charts = [];
         const multiDay = d.from !== d.to;
-        $('#d-chart-title').textContent = multiDay ? 'Penjualan per Hari' : 'Penjualan per Jam';
+        $('[data-chart-box=main] [data-chart-title]').textContent = multiDay ? 'Penjualan per Hari' : 'Penjualan per Jam';
         const outlets = d.outlets;
         let labels, series;
         if (multiDay) {
@@ -135,14 +135,14 @@ BO.page('dashboard', {
             for (let h = minH; h <= maxH; h++) labels.push(h);
             series = outlets.map(o => labels.map(h => (d.hourly.find(r => r.hour === h && r.outlet_id === o.id) || {}).total || 0));
         }
-        this.charts.push(BOChart.make($('#d-chart-main'), {
+        if (BOChart.isOpen('main', true)) this.charts.push(BOChart.make($('#d-chart-main'), {
             kind: BOChart.kind('main'),
             labels: multiDay ? labels.map(fmtDay) : labels.map(h => String(h).padStart(2, '0') + ':00'),
             series: outlets.map((o, i) => ({ label: o.name, data: series[i], color: outletColor(o.id) })),
             stacked: true, total: true
         }));
         const chColors = ['#f97316', '#fdba74', '#16a34a', '#22c55e', '#f43f5e', '#0ea5e9', '#a855f7'];
-        this.charts.push(new Chart($('#d-chart-channel'), {
+        if (BOChart.isOpen('channel', true)) this.charts.push(new Chart($('#d-chart-channel'), {
             type: 'doughnut',
             data: { labels: d.by_channel.map(c => BO.channelName(c.channel)), datasets: [{ data: d.by_channel.map(c => c.total), backgroundColor: chColors, borderWidth: 0 }] },
             options: { maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10 } }, tooltip: { callbacks: { label: c => `${c.label}: ${rp(c.raw)}` } } } }

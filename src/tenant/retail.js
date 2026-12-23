@@ -333,10 +333,11 @@ export function registerRetail(router) {
             for (const c of newCats.values()) cats.set(c.toLowerCase(), t.db.insert('product_categories', { name: c, kind: 'book', color: '#0ea5e9', sort: ++sort }).id);
             // jenis supplier mengikuti barang di berkas: baru → beli putus/konsinyasi/keduanya; lama yang belum cocok → keduanya
             const kindOf = need => need && need.has('consign') ? (need.has('owned') ? 'both' : 'consign') : 'regular';
-            for (const s of newSups.values()) sups.set(s.toLowerCase(), t.db.insert('suppliers', { name: s, kind: kindOf(supNeed.get(s.toLowerCase())) }).id);
+            for (const s of newSups.values()) sups.set(s.toLowerCase(), t.db.insert('suppliers', { name: s, kind: kindOf(supNeed.get(s.toLowerCase())), dept: 'book' }).id);
             for (const [k, need] of supNeed) {
                 const s = t.db.one('SELECT * FROM suppliers WHERE id = ?', sups.get(k));
                 if (s && [...need].some(o => !supplierAllows(s, o))) t.db.exec("UPDATE suppliers SET kind = 'both' WHERE id = ?", s.id);
+                if (s && s.dept === 'cafe') t.db.exec("UPDATE suppliers SET dept = 'both' WHERE id = ?", s.id); // nama sama dengan supplier kafe → dipakai bersama
             }
             const lines = [];
             for (const x of plan) {

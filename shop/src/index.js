@@ -1,5 +1,6 @@
 // Website toko online "Buku Gunting Kertas". Halaman dibaca dari salinan katalog (D1); harga, stok, dan pesanan selalu lewat POS.
-import { getState, setState, sync, pos } from './sync.js';
+import { getState, setState, sync, pullConfig, pos } from './sync.js';
+import { activeBanners, PAGES } from '../../src/lib/shop-look.js';
 import { createPayment, gatewayReady, paidStatus, validSignature } from './midtrans.js';
 import * as V from './views.js';
 
@@ -10,8 +11,12 @@ const err = (status, message, code = 'error', data) => Object.assign(new Error(m
 const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const html = (s, status = 200, cache = 'no-store') => new Response(s, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': cache } });
 
-async function context(env, url, ctx) {
-    const st = await getState(env);
+async function context(env, url, ctx, req) {
+    let st = await getState(env);
+    // tombol "Lihat website" di Back Office (?lihat=…): pengaturan terbaru langsung dipakai, tanpa menunggu sinkron 5 menit
+    if (req && url.searchParams.has('lihat') && Date.now() - (st.config_at || 0) > 3000) {
+        try { await limited(env, req, 'lihat'); await pullConfig(env, st); st = await getState(env); } catch (e) { console.error('Pengaturan terbaru belum terambil:', e.message); }
+    }
     // cadangan bila cron belum jalan (deploy pertama) atau terlambat
     if (Date.now() - (st.synced_at || 0) > 10 * 60000) ctx.waitUntil(sync(env).catch(e => console.error('Sinkron katalog gagal:', e.message)));
     const cfg = { open: false, name: 'Buku Gunting Kertas', ...(st.config || {}) };
@@ -69,12 +74,16 @@ function isbn13(s) {
 async function page(req, env, url, ctx) {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     let m;
-    const c = await context(env, url, ctx);
+    const c = await context(env, url, ctx, req);
     if (path === '/') {
-        const [top, fresh] = await Promise.all([rows(env, `SELECT ${LIST} FROM products WHERE show = 1 AND sold > 0 ORDER BY sold DESC, id DESC LIMIT 12`), rows(env, `SELECT ${LIST} FROM products WHERE show = 1 ORDER BY created_at DESC, id DESC LIMIT 12`)]);
-        const pool = [...top, ...fresh], photo = pool.filter(b => b.image);
+        const look = c.cfg.look || {}, ids = (look.picks && look.picks.ids) || [];
+        const [top, fresh, chosen] = await Promise.all([rows(env, `SELECT ${LIST} FROM products WHERE show = 1 AND sold > 0 ORDER BY sold DESC, id DESC LIMIT 12`), rows(env, `SELECT ${LIST} FROM products WHERE show = 1 ORDER BY created_at DESC, id DESC LIMIT 12`),
+            ids.length ? rows(env, `SELECT ${LIST} FROM products WHERE show = 1 AND id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)) : []]);
+        const picks = chosen.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+        const banners = activeBanners(look.banners, new Date(Date.now() + (c.cfg.tz ?? 420) * 60000).toISOString().slice(0, 10));
+        const pool = [...picks, ...top, ...fresh], photo = pool.filter(b => b.image);
         const hero = [...new Map([...photo, ...pool].map(b => [b.id, b])).values()];
-        return html(V.home(c, { top, fresh, hero, cats: [...c.cats].sort((a, b) => b.n - a.n).slice(0, 12) }), 200, 'public, max-age=60');
+        return html(V.home(c, { banners, picks, top, fresh, hero, cats: [...c.cats].sort((a, b) => b.n - a.n).slice(0, 12) }), 200, 'public, max-age=60');
     }
     if (path === '/katalog' || (m = path.match(/^\/kategori\/(\d{1,9})(?:-[\w-]*)?$/))) {
         const q = path === '/katalog' ? (url.searchParams.get('q') || '').trim().slice(0, 80) : '';
@@ -97,7 +106,7 @@ async function page(req, env, url, ctx) {
     if (path === '/keranjang') return html(V.cartPage(c));
     if (path === '/checkout') return c.cfg.open ? html(V.checkoutPage(c)) : html(V.message(c, 'Pemesanan online belum dibuka', 'Kamu tetap bisa melihat koleksi kami dan datang langsung ke toko.'));
     if (path === '/lacak') return html(V.trackPage(c));
-    if (['/cara-belanja', '/retur', '/privasi'].includes(path)) return html(V.infoPage(c, path.slice(1)), 200, 'public, max-age=300');
+    if (Object.hasOwn(PAGES, path.slice(1))) return html(V.infoPage(c, path.slice(1)), 200, 'public, max-age=60');
     if ((m = path.match(/^\/pesanan\/([a-f0-9]{32})$/))) {
         try { return html(V.orderPage(c, (await pos(env, 'GET', '/orders/' + m[1])).order)); }
         catch (e) {
@@ -237,7 +246,7 @@ export default {
             const status = e.status || 500;
             if (status >= 500) console.error('Kesalahan website:', url.pathname, e.stack || e.message);
             if (url.pathname.startsWith('/api/')) return json({ error: e.status ? e.message : 'Terjadi kesalahan. Coba lagi sebentar lagi.', code: e.code || 'error', ...(e.data && e.data.quote ? { quote: e.data.quote } : {}) }, status);
-            return html(`<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Coba lagi</title><link rel="stylesheet" href="/style.css?v=1"><main class="wrap narrow empty"><h1>${status === 429 ? 'Terlalu banyak permintaan' : 'Halaman belum bisa dibuka'}</h1><p>${V.esc(status === 429 ? e.message : 'Ada gangguan sebentar. Muat ulang halaman ini dalam satu menit.')}</p><a class="btn" href="/">Ke beranda</a></main>`, status);
+            return html(`<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Coba lagi</title><link rel="stylesheet" href="/style.css?v=3"><main class="wrap narrow empty"><h1>${status === 429 ? 'Terlalu banyak permintaan' : 'Halaman belum bisa dibuka'}</h1><p>${V.esc(status === 429 ? e.message : 'Ada gangguan sebentar. Muat ulang halaman ini dalam satu menit.')}</p><a class="btn" href="/">Ke beranda</a></main>`, status);
         }
     },
     async scheduled(event, env, ctx) { ctx.waitUntil(sync(env).then(r => console.log('Sinkron katalog:', JSON.stringify(r))).catch(e => console.error('Sinkron katalog gagal:', e.message))); }

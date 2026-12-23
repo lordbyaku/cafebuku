@@ -391,6 +391,32 @@ const BOChart = {
         paint();
         btns.forEach(b => b.onclick = () => { Store.set('bo_chart_' + key, b.dataset.t); paint(); redraw(); });
     },
+    /**
+     * Kartu chart yang bisa dibuka/diminimalkan (pilihan diingat per perangkat: "bo_chart_open_<key>"). Bawaan: diminimalkan.
+     * kinds: tampilkan tombol Batang/Garis/Area. Setelah HTML terpasang, panggil BOChart.mount(key, …).
+     */
+    card(key, title, canvasId, { height = 'h-64', cls = 'mb-4', open = false, kinds = true, note = '' } = {}) {
+        const on = this.isOpen(key, open);
+        return `<div class="card p-4 ${cls}" data-chart-box="${key}"><div class="flex justify-between items-center gap-2 min-h-[2rem]"><h3 class="font-bold min-w-0"><button type="button" data-chart-fold aria-expanded="${on}" class="flex items-center gap-2 text-left"><i class="fas fa-chevron-right text-xs text-stone-400 transition-transform ${on ? 'rotate-90' : ''}"></i><span data-chart-title>${esc(title)}</span></button></h3>
+            <div class="flex items-center gap-2 ${on ? '' : 'hidden'}" data-chart-part>${note ? `<span class="text-xs text-stone-500 hidden sm:inline">${esc(note)}</span>` : ''}${kinds ? this.toggle(key) : ''}</div><span class="text-xs text-stone-500 ${on ? 'hidden' : ''}" data-chart-hint>Klik untuk melihat chart</span></div>
+            <div class="${height} mt-2 ${on ? '' : 'hidden'}" data-chart-part><canvas id="${canvasId}"></canvas></div></div>`;
+    },
+    isOpen(key, def = false) { const v = Store.get('bo_chart_open_' + key); return v === null ? def : !!v; },
+    /** Pasang tombol kartu, lalu gambar bila terbuka. draw hanya dipanggil saat kartu terbuka. */
+    mount(key, { def = 'bar', open = false } = {}, draw) {
+        const box = $(`[data-chart-box="${key}"]`), btn = $('[data-chart-fold]', box);
+        this.bind(key, def, draw);
+        btn.onclick = () => {
+            const on = !this.isOpen(key, open);
+            Store.set('bo_chart_open_' + key, on);
+            btn.setAttribute('aria-expanded', String(on));
+            $('i', btn).classList.toggle('rotate-90', on);
+            $$('[data-chart-part]', box).forEach(x => x.classList.toggle('hidden', !on));
+            $('[data-chart-hint]', box).classList.toggle('hidden', on);
+            if (on) draw();
+        };
+        if (this.isOpen(key, open)) draw();
+    },
     /** Label sumbu ringkas: 1,5 jt · 250 rb · 2 M */
     short(v) {
         const f = x => x.toLocaleString('id-ID', { maximumFractionDigits: 1 }), a = Math.abs(v);

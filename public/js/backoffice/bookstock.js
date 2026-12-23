@@ -463,14 +463,16 @@ BO.page('bookstock', {
     // ---------------------------------------------------------------- supplier (penerbit/distributor/penitip)
     async tab_suppliers(body) {
         const d = await API.get('/t/suppliers');
+        d.items = d.items.filter(s => s.dept !== 'cafe'); // supplier bahan kafe ada di Inventori → Supplier
         $('#s-actions').innerHTML = '<button id="sp-add" class="btn-primary"><i class="fas fa-plus"></i>Supplier</button>';
         const edit = s => {
-            s = s || { name: '', kind: 'regular', phone: '', email: '', address: '', bank: '', pay_terms: 30, consign_scheme: 'percent_revenue', consign_value: 70, discount_mode: 'store', note: '', is_active: 1 };
+            s = s || { name: '', kind: 'regular', dept: 'book', phone: '', email: '', address: '', bank: '', pay_terms: 30, consign_scheme: 'percent_revenue', consign_value: 70, discount_mode: 'store', note: '', is_active: 1 };
             BO.form({
                 title: s.id ? 'Ubah Supplier' : 'Supplier Baru', size: 'max-w-2xl',
                 fields: [
                     { name: 'name', label: 'Nama (penerbit/distributor/penitip)', required: true, value: s.name, maxlength: 80 },
                     { name: 'kind', label: 'Jenis supplier', type: 'select', value: s.kind || 'regular', options: Object.entries(KIND_LABEL).filter(([k]) => k === 'regular' || BO.has('consign') || s.kind === k).map(([value, label]) => ({ value, label })), help: 'Beli putus: barang dibeli toko (masuk hutang & HPP). Konsinyasi: barang titipan, dibayar setelah laku lewat settlement. Keduanya: supplier yang menjual putus sekaligus menitipkan.' },
+                    { name: 'dept', label: 'Dipakai untuk', type: 'select', value: s.dept, options: [{ value: 'book', label: 'Toko buku saja' }, { value: 'both', label: 'Toko buku & bahan kafe' }] },
                     { name: 'phone', label: 'Telepon', value: s.phone, col: 1 }, { name: 'email', label: 'Email', type: 'email', value: s.email, col: 1 },
                     { name: 'address', label: 'Alamat', value: s.address, maxlength: 200 },
                     { name: 'bank', label: 'Rekening bank', value: s.bank, col: 1, maxlength: 120, placeholder: 'BCA 123… a.n. …' },

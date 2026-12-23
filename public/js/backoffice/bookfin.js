@@ -59,12 +59,12 @@ BO.page('finance', {
         const dates = [...new Set(d.by_date.map(x => x.business_date))];
         const by = (date, dept) => d.by_date.find(x => x.business_date === date && x.dept === dept) || { trx: 0, total: 0, net: 0 };
         body.innerHTML = `<div class="grid grid-cols-2 2xl:grid-cols-4 gap-4 mb-4">${BO.kpi('Penjualan Buku', rp(T.book.total), `${num(T.book.trx)} transaksi · ${num(T.book.qty)} eks`, 'fa-book')}${BO.kpi('Penjualan Kafe', rp(T.cafe.total), `${num(T.cafe.trx)} transaksi · ${num(T.cafe.qty)} item`, 'fa-mug-hot')}${BO.kpi('Retur barang', rp(d.returns.total), `${d.returns.n} retur`, 'fa-rotate-left', 'text-stone-500')}${BO.kpi('Pajak dipungut', rp(T.book.tax + T.cafe.tax), `Buku ${rp(T.book.tax)} · Kafe ${rp(T.cafe.tax)}`, 'fa-receipt', 'text-stone-500')}</div>
-            <div class="card p-4 mb-4"><div class="flex justify-between items-center"><h3 class="font-bold">Penjualan per Departemen</h3>${BOChart.toggle('dept')}</div><div class="h-64 mt-2"><canvas id="dp-chart"></canvas></div></div>
+            ${BOChart.card('dept', 'Penjualan per Departemen', 'dp-chart')}
             <div class="card overflow-hidden"><div class="overflow-x-auto"><table class="tbl whitespace-nowrap"><thead><tr><th>Tanggal</th><th class="text-right">Trx Buku</th><th class="text-right">Buku</th><th class="text-right">Trx Kafe</th><th class="text-right">Kafe</th><th class="text-right">Total</th></tr></thead><tbody>
             ${dates.map(dt => { const b = by(dt, 'book'), c = by(dt, 'cafe'); return `<tr><td>${fmtDay(dt)}</td><td class="text-right">${b.trx}</td><td class="text-right">${rp(b.total)}</td><td class="text-right">${c.trx}</td><td class="text-right">${rp(c.total)}</td><td class="text-right font-semibold">${rp(b.total + c.total)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="text-center text-stone-400 py-6">Belum ada penjualan</td></tr>'}</tbody></table></div></div>
             <p class="text-xs text-stone-500 mt-2">"Trx" = jumlah bill yang memuat item departemen itu (satu bill campuran dihitung di keduanya). Nilai sudah termasuk pajak & dikurangi retur.</p>`;
         const draw = () => { if (this.deptChart) this.deptChart.destroy(); this.deptChart = null; if (!window.Chart || !dates.length) return; this.deptChart = BOChart.make($('#dp-chart'), { kind: BOChart.kind('dept'), labels: dates.map(fmtDay), series: [{ label: 'Buku', data: dates.map(x => by(x, 'book').total), color: '#0ea5e9' }, { label: 'Kafe', data: dates.map(x => by(x, 'cafe').total), color: '#f97316' }], stacked: true, total: true }); };
-        BOChart.bind('dept', 'bar', draw); draw();
+        BOChart.mount('dept', {}, draw);
     },
 
     async tab_expenses(body) {

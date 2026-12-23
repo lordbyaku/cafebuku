@@ -13,6 +13,7 @@ import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, can, re
 import { audit, getOutlet } from './master.js';
 import { productsByIds, stockByIds, priceRules, inList, holdStock } from './retail-core.js';
 import { settleWebOrder, applyOrderOp } from './orders.js';
+import { cleanLook, DEFAULT_LOOK, HERO_TITLE, TAGLINE, PICKS_TITLE, PAGES, THEMES, TOKENS } from '../lib/shop-look.js';
 
 const { Retail, Money } = globalThis;
 const now = () => Date.now();
@@ -97,6 +98,9 @@ function cleanConfig(t, b, cur) {
     return c;
 }
 
+/** Tampilan website (tema, logo, banner, buku pilihan, halaman info); terpisah dari pengaturan toko */
+const webLook = t => ({ ...DEFAULT_LOOK, ...t.db.getMeta('webshop_look', {}) });
+
 /** Bagian pengaturan yang boleh dilihat pengunjung website */
 function publicConfig(t) {
     const c = webConfig(t);
@@ -106,7 +110,7 @@ function publicConfig(t) {
         address: c.address || (o ? o.address || '' : ''), hours: c.hours, outlet: o ? o.name : '', outlet_id: c.outlet_id,
         pay_transfer: c.pay_transfer && c.banks.length > 0, pay_gateway: c.pay_gateway, pickup: c.pickup, ship: c.ship, courier: c.courier,
         provinces: c.ship ? c.zones.filter(z => z.price !== null).flatMap(z => z.provinces).sort((a, b) => a.localeCompare(b)) : [],
-        hold_hours: c.hold_hours, max_qty: c.max_qty
+        hold_hours: c.hold_hours, max_qty: c.max_qty, look: webLook(t), tz: o ? o.tz_offset_min : 420
     };
 }
 
@@ -510,5 +514,28 @@ export function registerWebshop(router) {
         t.db.setMeta('webshop', next);
         audit(t, next.outlet_id, 'web_config', null, a, { open: next.open, outlet_id: next.outlet_id, ship: next.ship, gateway: next.pay_gateway });
         return { config: next };
+    });
+
+    const lookData = t => {
+        const look = webLook(t), c = webConfig(t), ids = look.picks.ids;
+        const found = new Map(ids.length ? t.db.all(`SELECT p.id, p.name, p.author, p.image_id, p.kind, p.is_active, p.online, COALESCE(s.qty - s.reserved, 0) AS stock FROM products p LEFT JOIN product_stock s ON s.product_id = p.id AND s.outlet_id = ? WHERE p.id IN (${inList(ids.length)})`, c.outlet_id, ...ids).map(p => [p.id, { id: p.id, name: p.name, author: p.author, image_id: p.image_id, shown: !!sellable(p) && p.stock > 0 }]) : []);
+        return {
+            look, picks: ids.map(id => found.get(id)).filter(Boolean), tagline: c.tagline, announcement: c.announcement, site_url: t.env.SHOP_URL || '',
+            defaults: { hero_title: HERO_TITLE, tagline: TAGLINE, picks_title: PICKS_TITLE, pages: PAGES }, themes: THEMES, tokens: TOKENS
+        };
+    };
+    router.on('GET', '/web-shop/look', (t, req, a) => {
+        if (!isOwner(a) || a.kind !== 'user') throw forbidden('Tampilan website hanya untuk pemilik');
+        return lookData(t);
+    });
+    router.on('PUT', '/web-shop/look', async (t, req, a) => {
+        need(t);
+        if (!isOwner(a) || a.kind !== 'user') throw forbidden('Tampilan website hanya untuk pemilik');
+        const b = await readJson(req);
+        const next = cleanLook(b, webLook(t), m => { throw bad(m); });
+        if (b.tagline !== undefined || b.announcement !== undefined) t.db.setMeta('webshop', cleanConfig(t, { tagline: b.tagline, announcement: b.announcement }, webConfig(t)));
+        t.db.setMeta('webshop_look', next);
+        audit(t, null, 'web_look', null, a, { theme: next.theme, banners: next.banners.length, picks: next.picks.ids.length });
+        return lookData(t);
     });
 }

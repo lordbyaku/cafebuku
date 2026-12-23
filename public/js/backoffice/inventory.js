@@ -46,6 +46,7 @@ BO.page('inventory', {
         if (!ings.length) return errorDialog(new Error('Tambahkan bahan baku terlebih dahulu'));
         const stockMap = Object.fromEntries((this.stock || []).map(s => [s.id, s.qty]));
         const opts = ings.map(i => `<option value="${i.id}">${esc(i.name)} (${esc(i.unit)})</option>`).join('');
+        const once = type !== 'purchase'; // satu bahan satu baris (pembelian boleh dua baris: harga bisa berbeda)
         const qtyLabel = type === 'opname' ? 'Stok fisik' : 'Jumlah';
         const row = () => `<div class="grid grid-cols-12 gap-2 mv-row"><select class="input col-span-6" data-ing>${opts}</select><input type="number" step="any" min="0" class="input col-span-3" data-qty placeholder="${qtyLabel}">
             ${type === 'purchase' ? '<input type="number" step="any" min="0" class="input col-span-2 !px-2" data-cost placeholder="Rp/unit">' : '<span class="col-span-2 text-xs text-stone-400 self-center" data-cur></span>'}<button type="button" class="btn-light col-span-1 !px-0" data-del><i class="fas fa-xmark"></i></button></div>`;
@@ -75,19 +76,36 @@ BO.page('inventory', {
             }
         });
         const wire = () => {
-            $$('#mv-rows [data-del]').forEach(b => b.onclick = () => b.closest('.mv-row').remove());
+            $$('#mv-rows [data-del]').forEach(b => b.onclick = () => { b.closest('.mv-row').remove(); pick(); });
             $$('#mv-rows .mv-row').forEach(r => {
                 const cur = r.querySelector('[data-cur]');
                 const sel = r.querySelector('[data-ing]');
                 const upd = () => { if (cur) cur.textContent = 'stok: ' + num(stockMap[sel.value] || 0); };
-                sel.onchange = upd; upd();
+                sel.onchange = () => { upd(); pick(); }; upd();
             });
+            pick();
         };
-        $('#mv-add').onclick = () => { $('#mv-rows').insertAdjacentHTML('beforeend', row()); wire(); };
+        // bahan yang sudah dipilih di baris lain disembunyikan dari pilihan
+        const pick = () => {
+            if (!once) return;
+            const sels = $$('#mv-rows [data-ing]');
+            sels.forEach(s => { const used = new Set(sels.filter(x => x !== s).map(x => x.value)); [...s.options].forEach(o => { o.disabled = o.hidden = used.has(o.value); }); });
+            const all = sels.length >= ings.length;
+            $('#mv-add').disabled = all;
+            $('#mv-add').classList.toggle('opacity-50', all);
+            $('#mv-add').title = all ? 'Semua bahan sudah masuk daftar' : '';
+        };
+        $('#mv-add').onclick = () => {
+            const used = new Set($$('#mv-rows [data-ing]').map(x => x.value));
+            $('#mv-rows').insertAdjacentHTML('beforeend', row());
+            const free = once && ings.find(i => !used.has(String(i.id)));
+            if (free) $('#mv-rows .mv-row:last-child [data-ing]').value = String(free.id);
+            wire();
+        };
         wire();
         if (type === 'purchase') API.get('/t/suppliers').then(s => {
             const sel = form.elements.supplier_id;
-            s.items.filter(x => x.is_active).forEach(x => sel.insertAdjacentHTML('beforeend', `<option value="${x.id}">${esc(x.name)}</option>`));
+            s.items.filter(x => x.is_active && x.dept !== 'book').forEach(x => sel.insertAdjacentHTML('beforeend', `<option value="${x.id}">${esc(x.name)}</option>`));
         }).catch(() => { });
     },
 
@@ -136,18 +154,19 @@ BO.page('inventory', {
 
     async tab_suppliers(body) {
         const d = await API.get('/t/suppliers');
+        d.items = d.items.filter(s => s.dept !== 'book'); // penerbit & pemasok ATK ada di Stok Buku → Supplier
         $('#i-actions').innerHTML = '<button id="sp-add" class="btn-primary"><i class="fas fa-plus"></i>Supplier</button>';
         const edit = s => {
-            s = s || { name: '', phone: '', note: '', is_active: 1 };
+            s = s || { name: '', phone: '', note: '', dept: 'cafe', is_active: 1 };
             BO.form({
                 title: s.id ? 'Ubah Supplier' : 'Supplier Baru',
-                fields: [{ name: 'name', label: 'Nama', required: true, value: s.name, maxlength: 80 }, { name: 'phone', label: 'Telepon', value: s.phone, col: 1 }, { name: 'is_active', label: 'Aktif', type: 'checkbox', value: s.is_active, col: 1 }, { name: 'note', label: 'Catatan', type: 'textarea', value: s.note }],
-                onSubmit: async f => { if (s.id) await API.patch('/t/suppliers/' + s.id, f); else await API.post('/t/suppliers', f); this.load(); }
+                fields: [{ name: 'name', label: 'Nama', required: true, value: s.name, maxlength: 80 }, { name: 'phone', label: 'Telepon', value: s.phone, col: 1 }, { name: 'is_active', label: 'Aktif', type: 'checkbox', value: s.is_active, col: 1 }, { name: 'dept', label: 'Dipakai untuk', type: 'select', value: s.dept, options: [{ value: 'cafe', label: 'Bahan kafe saja' }, { value: 'both', label: 'Kafe & toko buku' }] }, { name: 'note', label: 'Catatan', type: 'textarea', value: s.note, placeholder: 'mis. bahan yang dipasok' }],
+                onSubmit: async f => { if (s.id) await API.patch('/t/suppliers/' + s.id, f); else await API.post('/t/suppliers', f); BO.meta = await API.get('/t/meta'); this.load(); }
             });
         };
         $('#sp-add').onclick = () => edit();
-        body.innerHTML = d.items.length ? `<div class="card overflow-hidden"><table class="tbl"><thead><tr><th>Supplier</th><th>Telepon</th><th>Catatan</th><th></th></tr></thead><tbody>${d.items.map(s => `<tr class="${s.is_active ? '' : 'opacity-50'}"><td><b>${esc(s.name)}</b></td><td>${esc(s.phone)}</td><td class="text-xs text-stone-500">${esc(s.note)}</td><td class="text-right"><button class="btn-light !py-1.5" data-sp="${s.id}"><i class="fas fa-pen"></i></button></td></tr>`).join('')}</tbody></table></div>`
-            : BO.empty('fa-truck', 'Belum ada supplier');
+        body.innerHTML = d.items.length ? `<div class="card overflow-hidden"><table class="tbl"><thead><tr><th>Supplier</th><th>Telepon</th><th>Catatan</th><th></th></tr></thead><tbody>${d.items.map(s => `<tr class="${s.is_active ? '' : 'opacity-50'}"><td><b>${esc(s.name)}</b>${s.dept === 'both' ? '<div class="text-xs text-stone-500">Kafe & toko buku</div>' : ''}</td><td>${esc(s.phone)}</td><td class="text-xs text-stone-500">${esc(s.note)}</td><td class="text-right"><button class="btn-light !py-1.5" data-sp="${s.id}"><i class="fas fa-pen"></i></button></td></tr>`).join('')}</tbody></table></div>`
+            : BO.empty('fa-truck', 'Belum ada supplier bahan kafe');
         $$('[data-sp]').forEach(b => b.onclick = () => edit(d.items.find(s => s.id === Number(b.dataset.sp))));
     }
 });

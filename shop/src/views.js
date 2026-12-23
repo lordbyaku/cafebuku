@@ -1,4 +1,5 @@
 // Tampilan website (HTML dirender di server supaya cepat dan terbaca Google)
+import { HERO_TITLE, PICKS_TITLE, TAGLINE, PAGES, themeOf, renderText } from '../../src/lib/shop-look.js';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const rp = n => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 export const slug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
@@ -52,18 +53,19 @@ const grid = list => `<ul class="grid">${list.map(card).join('')}</ul>`;
 const DOCK = [['home', '/', 'Beranda', 'home'], ['list', '/katalog', 'Koleksi', 'books'], ['track', '/lacak', 'Lacak', 'truck'], ['cart', '/keranjang', 'Keranjang', 'bag']]; // menu bawah di HP
 export function layout(c, { title, desc = '', path = '/', body, noindex = false, ld = null, page = '', q = '', image = '' }) {
     const { cfg, env, cats, host } = c;
+    const look = cfg.look || {}, theme = themeOf(look.theme);
     const site = env.SITE_URL, name = cfg.name || 'Buku Gunting Kertas';
     const full = title ? `${title} | ${name}` : `${name}, toko buku online`;
     const hide = noindex || new URL(site).host !== host;
-    return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    return `<!doctype html><html lang="id" data-theme="${theme.id}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(full)}</title><meta name="description" content="${esc(desc.slice(0, 160))}">${hide ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(site + path)}">`}
 <meta property="og:title" content="${esc(title || name)}"><meta property="og:description" content="${esc(desc.slice(0, 160))}"><meta property="og:type" content="website"><meta property="og:url" content="${esc(site + path)}">${image ? `<meta property="og:image" content="${esc(site + image)}">` : ''}
-<meta name="theme-color" content="#d9e8fb"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=2"><script src="/app.js?v=2" defer></script>
+<meta name="theme-color" content="${theme.sky}">${look.logo ? `<link rel="icon" href="/img/${esc(look.logo)}">` : '<link rel="icon" href="/icon.svg" type="image/svg+xml">'}<link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=3"><script src="/app.js?v=3" defer></script>
 ${ld ? `<script type="application/ld+json">${json(ld)}</script>` : ''}</head><body data-page="${page}" data-open="${cfg.open ? 1 : 0}" data-max="${cfg.max_qty || 10}">
 <a class="skip" href="#isi">Langsung ke isi</a>
 ${cfg.announcement ? `<p class="note">${esc(cfg.announcement)}</p>` : ''}${cfg.open ? '' : '<p class="note closed">Pemesanan online belum dibuka. Kamu tetap bisa melihat koleksi kami.</p>'}
 <header class="top liquid" data-lens="26" data-blur="9">
-<a class="logo" href="/" aria-label="${esc(name)}, ke beranda">${icon('scissors')}<span>${esc(name)}</span></a>
+<a class="logo" href="/" aria-label="${esc(name)}, ke beranda">${look.logo ? `<img src="/img/${esc(look.logo)}" alt="">` : icon('scissors')}${look.logo && look.logo_name === false ? '' : `<span>${esc(name)}</span>`}</a>
 ${page === 'home' ? '<span class="sp"></span>' : searchForm(q)}
 <nav><a href="/katalog">Koleksi</a><a href="/lacak">Lacak<span class="w"> pesanan</span></a></nav>
 <a class="cart" href="/keranjang" aria-label="Keranjang">${icon('bag')}<span class="cart-n" hidden>0</span></a>
@@ -83,18 +85,26 @@ export function home(c, d) {
     return layout(c, {
         page: 'home', desc: cfg.tagline || `Belanja buku online di ${cfg.name}. Ambil di toko atau kirim ke rumah.`,
         ld: { '@context': 'https://schema.org', '@type': 'BookStore', name: cfg.name, url: c.env.SITE_URL, address: cfg.address || undefined },
-        body: `<section class="hero"><div class="wrap"><div class="hx"><h1>Mau baca apa minggu ini?</h1><p>${esc(cfg.tagline || 'Cari judulnya, pesan dari sini, lalu ambil di toko atau tunggu di rumah.')}</p></div>
+        body: `<section class="hero"><div class="wrap"><div class="hx"><h1>${esc((cfg.look && cfg.look.hero_title) || HERO_TITLE)}</h1><p>${esc(cfg.tagline || TAGLINE)}</p></div>
         <div class="fan">${fan.map((b, i) => `<a href="${bookUrl(b)}" class="f${i}" aria-label="${esc(b.title)}">${cover(b, true)}</a>`).join('')}</div>
         <div class="slab liquid" data-lens="60">${searchForm('', true)}</div></div></section>
         <div class="wrap">
+        ${d.banners.length ? `<ul class="promo ${d.banners.length > 1 ? 'many' : ''}" aria-label="Promo">${d.banners.map(banner).join('')}</ul>` : ''}
         ${d.cats.length ? `<nav class="cats" aria-label="Kategori">${d.cats.map(x => `<a href="${catUrl(x)}">${esc(x.name)}<small>${Number(x.n).toLocaleString('id-ID')}</small></a>`).join('')}</nav>` : ''}
+        ${d.picks.length ? row(esc((cfg.look && cfg.look.picks.title) || PICKS_TITLE), '', d.picks) : ''}
         ${d.top.length ? row('Paling banyak dibeli', '/katalog?urut=terlaris', d.top) : ''}
         ${d.fresh.length ? row('Baru datang', '/katalog?urut=terbaru', d.fresh) : ''}
         ${!d.top.length && !d.fresh.length ? '<p class="empty glass">Koleksi sedang disiapkan. Coba kembali sebentar lagi.</p>' : ''}
         <section class="how glass pad">${cfg.pickup ? `<div>${icon('store')}<h2>Ambil di toko</h2><p>${esc(cfg.address || 'Kami kabari lewat WhatsApp saat bukumu siap diambil.')}</p></div>` : ''}${cfg.ship ? `<div>${icon('truck')}<h2>Kirim ke rumah</h2><p>Ongkir dihitung dari berat buku dan provinsi tujuan, tampil sebelum kamu bayar.</p></div>` : ''}<div>${icon('bag')}<h2>Tanpa daftar akun</h2><p>Cukup nama dan nomor WhatsApp. Pesanan bisa dilacak kapan saja.</p></div></section></div>`
     });
 }
-const row = (title, href, list) => `<section class="row glass pad"><div class="rh"><h2>${title}</h2><a href="${href}">Lihat semua</a></div>${grid(list)}</section>`;
+function banner(b) {
+    const img = b.image ? `<img src="/img/${esc(b.image)}" alt="${b.only_image ? esc(b.title) : ''}" decoding="async">` : '';
+    const inner = b.only_image ? img : `${img}<div class="pad"><h2>${esc(b.title)}</h2>${b.text ? `<p>${esc(b.text)}</p>` : ''}${b.link ? `<span class="btn">${esc(b.button || 'Lihat')}</span>` : ''}</div>`;
+    const cls = `glass ${b.only_image ? 'only' : b.image ? 'pic' : ''}`;
+    return `<li>${b.link ? `<a class="${cls}" href="${esc(b.link)}" ${b.link.startsWith('/') ? '' : 'rel="noopener"'}>${inner}</a>` : `<div class="${cls}">${inner}</div>`}</li>`;
+}
+const row = (title, href, list) => `<section class="row glass pad"><div class="rh"><h2>${title}</h2>${href ? `<a href="${href}">Lihat semua</a>` : ''}</div>${grid(list)}</section>`;
 
 const SORTS = [['terbaru', 'Terbaru'], ['terlaris', 'Terlaris'], ['termurah', 'Harga terendah'], ['termahal', 'Harga tertinggi']];
 export function listing(c, d) {
@@ -187,14 +197,9 @@ export const trackPage = c => layout(c, {
 });
 
 export function infoPage(c, key) {
-    const { cfg } = c;
-    const chat = cfg.wa ? ` lewat <a href="${wa(cfg.wa, 'Halo, saya butuh bantuan.')}" rel="noopener">WhatsApp</a>` : '';
-    const P = {
-        'cara-belanja': ['Cara belanja', `<ol><li>Cari buku, lalu masukkan ke keranjang.</li><li>Isi nama dan nomor WhatsApp. Pilih ${cfg.pickup && cfg.ship ? 'ambil di toko atau kirim ke alamat' : cfg.ship ? 'alamat pengiriman' : 'ambil di toko'}.</li><li>Bayar sesuai total yang tampil${cfg.pay_transfer ? ', lalu kirim foto atau tangkapan layar bukti transfer di halaman pesanan' : ''}.</li><li>Kami cek pembayaran, menyiapkan buku, dan mengabarimu lewat WhatsApp.</li></ol><h2>Berapa lama buku disimpan untuk saya?</h2><p>Setelah pesanan dibuat, buku kami tahan selama ${cfg.hold_hours || 24} jam. Lewat dari itu, pesanan yang belum dibayar dibatalkan otomatis.</p>`],
-        retur: ['Retur dan pembatalan', `<p>Pesanan yang belum dibayar bisa kamu batalkan sendiri dari halaman pesanan.</p><p>Kalau buku yang kamu terima salah, rusak, atau cacat cetak, hubungi kami${chat} dengan nomor pesanan dan foto bukunya. Kami akan menukar bukunya, atau mengembalikan uangmu bila stok pengganti tidak ada.</p><p>Untuk pembatalan setelah pembayaran, hubungi kami sebelum buku dikirim atau diambil.</p>`],
-        privasi: ['Privasi', `<p>Kami hanya meminta data yang dibutuhkan untuk memproses pesanan: nama, nomor WhatsApp, alamat bila buku dikirim, dan bukti transfer bila kamu membayar lewat transfer.</p><ul><li>Data dipakai untuk menyiapkan, mengirim, dan mengabari pesananmu.</li><li>Alamat dan nomor telepon diteruskan ke kurir hanya untuk pengiriman.</li><li>Pembayaran online diproses oleh Midtrans. Kami tidak menerima nomor kartumu.</li><li>Keranjang disimpan di browser kamu. Data pemesan hanya diingat di perangkat bila kamu mencentang pilihannya.</li></ul><p>Untuk melihat atau menghapus datamu, hubungi kami${chat}.</p>`]
-    };
-    const p = P[key];
-    return layout(c, { title: p[0], path: '/' + key, desc: p[0] + ' di ' + cfg.name, body: `<div class="wrap narrow prose glass pad"><h1>${p[0]}</h1>${p[1]}</div>` });
+    const { cfg } = c, p = PAGES[key];
+    const text = (cfg.look && cfg.look.pages && cfg.look.pages[key]) || p.text;
+    const tokens = { nama: esc(cfg.name), alamat: esc(cfg.address || ''), jam_buka: esc(cfg.hours || ''), batas_bayar: String(cfg.hold_hours || 24), whatsapp: cfg.wa ? `<a href="${wa(cfg.wa, 'Halo, saya butuh bantuan.')}" rel="noopener">WhatsApp</a>` : 'WhatsApp' };
+    return layout(c, { title: p.title, path: '/' + key, desc: p.title + ' di ' + cfg.name, body: `<div class="wrap narrow prose glass pad"><h1>${p.title}</h1>${renderText(text, tokens)}</div>` });
 }
 export const message = (c, title, text) => layout(c, { title, noindex: true, body: `<div class="wrap narrow empty glass"><h1>${esc(title)}</h1><p>${esc(text)}</p><a class="btn" href="/katalog">Lihat koleksi buku</a></div>` });

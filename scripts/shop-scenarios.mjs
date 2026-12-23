@@ -343,6 +343,21 @@ await t('F5 pembatas laju: serbuan dari satu alamat ditahan', async () => {
     for (let i = 0; i < 60; i++) r.push((await web('POST', '/api/lacak', { doc_no: 'WEB-1', phone: '081200000000' }, h)).status);
     assert.ok(r.includes(429), 'tidak pernah 429');
 });
+await t('T1 tampilan website: tema, banner terjadwal, buku pilihan, halaman info, hanya pemilik', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const img = (await ok('POST', '/t/files', { mime: 'image/png', data: png }, U)).id;
+    const look = { theme: 'hutan', logo: img, logo_name: false, hero_title: 'Judul <uji>', tagline: 'Kalimat uji', announcement: 'Libur uji', banners: [{ title: 'Promo & aktif', text: 'Isi', image: img, link: '/katalog' }, { title: 'Promo lewat', end: '2020-01-01' }, { title: 'Promo nanti', start: '2099-01-01' }, { title: 'Promo mati', on: false }], picks: { title: 'Rak uji', ids: [komik.id, rahasia.id, novel.id] }, pages: { retur: '## Uji\n- Hubungi {whatsapp}\n<script>x</script>' } };
+    bad(await pos('PUT', '/t/web-shop/look', look, K1), 403); bad(await pos('GET', '/t/web-shop/look', null, M1), 403);
+    bad(await pos('PUT', '/t/web-shop/look', { banners: [{ title: 'A', link: 'javascript:alert(1)' }] }, U), 400);
+    await ok('PUT', '/t/web-shop/look', look, U); await wait(3200);
+    const h = (await web('GET', '/?lihat=' + Date.now())).data.raw;
+    for (const x of ['data-theme="hutan"', `/img/${img}`, 'Judul &lt;uji&gt;', 'Kalimat uji', 'Libur uji', 'Promo &amp; aktif', 'Rak uji']) assert.ok(h.includes(x), 'tidak ada: ' + x);
+    for (const x of ['Promo lewat', 'Promo nanti', 'Promo mati', 'Judul Disembunyikan']) assert.ok(!h.includes(x), 'seharusnya tidak tampil: ' + x);
+    const rak = h.slice(h.indexOf('Rak uji')); assert.ok(rak.indexOf('Petualang Kecil 1') < rak.indexOf('Laut Senja'), 'urutan buku pilihan');
+    assert.equal((await fetch(WEB + '/img/' + img)).status, 200);
+    const r = (await web('GET', '/retur?x=' + Date.now())).data.raw; assert.ok(r.includes('<h2>Uji</h2>') && r.includes('wa.me/') && !r.includes('<script>x'));
+    await ok('PUT', '/t/web-shop/look', { theme: 'kertas', logo: null, hero_title: '', tagline: '', announcement: '', banners: [], picks: { ids: [] }, pages: { retur: '' } }, U);
+});
 await t('G1 fitur dimatikan admin: website tutup, pesanan lama tetap bisa dibayar & diselesaikan', async () => {
     const w = await place(); await setFeat({ ...FULL, webshop: false });
     bad(await web('POST', '/api/quote', { items: [{ id: novel.id, qty: 1 }] }, IP()), 409, 'shop_closed'); bad(await web('POST', '/api/orders', order(), IP()), 409, 'shop_closed');

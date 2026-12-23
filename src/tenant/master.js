@@ -210,6 +210,7 @@ const RESOURCES = {
             email: { type: 'str', max: 120, default: '' }, address: { type: 'str', max: 200, default: '' }, bank: { type: 'str', max: 120, default: '' },
             pay_terms: { type: 'int', min: 0, max: 365, default: 30, label: 'Termin bayar (hari)' },
             kind: { type: 'str', enum: ['regular', 'consign', 'both'], default: 'regular', label: 'Jenis supplier' },
+            dept: { type: 'str', enum: ['book', 'cafe', 'both'], default: 'both', label: 'Dipakai untuk' },
             consign_scheme: { type: 'str', enum: ['percent_revenue', 'fixed_fee', 'net_price'], default: 'percent_revenue' },
             consign_value: { type: 'num', min: 0, max: 100000000, default: 70, label: 'Nilai skema konsinyasi' },
             discount_mode: { type: 'str', enum: ['store', 'proportional'], default: 'store' },
@@ -217,6 +218,10 @@ const RESOURCES = {
         },
         clean(d, t, cur) {
             if ((d.consign_scheme || (cur && cur.consign_scheme)) === 'percent_revenue' && (d.consign_value ?? (cur && cur.consign_value)) > 100) throw bad('Persen hak supplier maksimal 100');
+            if ((d.dept ?? (cur && cur.dept)) === 'cafe') {
+                if ((d.kind ?? (cur && cur.kind) ?? 'regular') !== 'regular') throw bad('Supplier konsinyasi hanya untuk toko buku. Pilih "Kafe & toko buku" atau ubah jenisnya dulu.');
+                if (cur && cur.dept !== 'cafe' && t.db.one('SELECT 1 AS x FROM products WHERE supplier_id = ? UNION ALL SELECT 1 FROM stock_docs WHERE supplier_id = ? LIMIT 1', cur.id, cur.id)) throw bad(`"${cur.name}" sudah dipakai di toko buku. Pilih "Kafe & toko buku" agar tampil di keduanya.`, 'supplier_dept_in_use');
+            }
             // Ubah jenis di tengah jalan: tolak bila masih ada judul/PO yang bergantung pada jenis lama
             if (cur && d.kind && d.kind !== cur.kind) {
                 const stop = [];
@@ -904,7 +909,7 @@ export function registerMaster(router) {
             outlets, channels: channels(t), payment_methods: paymentMethods(t), settings: settings(t),
             categories: t.db.all('SELECT * FROM categories ORDER BY sort, name'),
             product_categories: t.db.all('SELECT * FROM product_categories ORDER BY sort, name'),
-            suppliers: t.db.all('SELECT id, name, kind, is_active, consign_scheme, consign_value, discount_mode, pay_terms FROM suppliers ORDER BY name'),
+            suppliers: t.db.all('SELECT id, name, kind, is_active, consign_scheme, consign_value, discount_mode, pay_terms FROM suppliers WHERE dept <> \'cafe\' ORDER BY name'), // hanya dipakai layar toko buku
             role_perms: ROLE_PERMS, license: a.lic, features: features(t), pending: pendingBalances(t), media_url: mediaBase(t.env),
             me: { kind: a.kind, role: a.role, name: a.name, outlet_ids: a.outlet_ids }
         };

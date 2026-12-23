@@ -110,7 +110,7 @@ await call('PATCH', `/t/outlets/${oC.id}`, { tax_rate: 0, service_rate: 0, retai
 log('Outlet: Toko Utama (buku + kafe), Cabang 1 (buku saja)');
 
 // ---------------------------------------------------------------- 2. supplier
-const sup = async b => (await call('POST', '/t/suppliers', b, U)).item;
+const sup = async b => (await call('POST', '/t/suppliers', { dept: 'book', ...b }, U)).item;
 const S = {
     dist: await sup({ name: 'PT Distribusi Buku Nusantara', phone: '022-700-1001', pay_terms: 30 }),
     ilmu: await sup({ name: 'CV Sumber Ilmu', phone: '022-700-1002', pay_terms: 14 }),
@@ -120,6 +120,7 @@ const S = {
     zine: await sup({ name: 'Kolektif Zine & Merch Lokal', phone: '0812-0000-1102', kind: 'consign', consign_scheme: 'fixed_fee', consign_value: 6000, discount_mode: 'store' }),
     kayu: await sup({ name: 'Kayu Manis Press', phone: '0812-0000-1103', kind: 'consign', consign_scheme: 'net_price', consign_value: 42000, discount_mode: 'store' })
 };
+for (const [name, phone, note] of [['Kopi Priangan Roastery', '022-700-2001', 'Biji kopi, teh, bubuk cokelat & matcha'], ['Peternakan Susu Lembang Segar', '022-700-2002', 'Susu segar & telur, kirim tiap pagi'], ['Toko Bahan Kue Manis Rasa', '022-700-2003', 'Gula aren, croissant beku, cheesecake, roti'], ['Pasar Segar Cihapit', '0812-0000-2004', 'Lemon, pisang, kentang, beras, mie'], ['CV Kemasan Praktis', '022-700-2005', 'Cup, tutup, air mineral botol']]) await sup({ name, phone, note, dept: 'cafe', pay_terms: 14 });
 
 // ---------------------------------------------------------------- 3. katalog 10.000+ judul fiktif
 const PUB = ['Pustaka Nusantara', 'Cahaya Ilmu', 'Lentera Aksara', 'Bentang Kata', 'Pena Muda', 'Rumah Baca Press', 'Aksara Timur', 'Bumi Literasi', 'Kanal Pustaka', 'Sinar Edukasi', 'Kertas Biru', 'Mitra Sekolah', 'Komika Studio', 'Arunika', 'Langit Jingga', 'Penerbit Mandala', 'Galeri Kata', 'Nalar Media', 'Pelita Anak', 'Bahasa Kita', 'Samudra Ilmu', 'Dapur Aksara'];
