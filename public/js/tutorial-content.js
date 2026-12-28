@@ -21,10 +21,10 @@
             lessons: [
                 {
                     title: 'Apa itu ReLa POS?', html: `
-                    <p><b>ReLa POS</b> (ReLa = <b>Rekap Lancar</b>) adalah aplikasi kasir (Point of Sale) khusus <b>restoran, kafe, dan kedai</b> yang bisa dipakai di <b>banyak outlet sekaligus</b>. Semua transaksi dari setiap outlet langsung terlihat oleh pemilik di <b>dashboard pusat</b> secara realtime.</p>
+                    <p><b>ReLa POS</b> (ReLa = <b>Rekap Lancar</b>) adalah aplikasi kasir (Point of Sale) untuk <b>toko buku dan kafe</b> yang bisa dipakai di <b>banyak outlet sekaligus</b>. Buku dan menu kafe boleh dalam satu bill, sedangkan laporan dan keuangannya terpisah. Semua transaksi dari setiap outlet langsung terlihat oleh pemilik di <b>dashboard pusat</b> secara realtime.</p>
                     <p>ReLa POS terdiri dari 4 aplikasi yang saling terhubung:</p>
                     ${table(['Aplikasi', 'Dipakai oleh', 'Dibuka di', 'Fungsi'], [
-                        ['<i class="fas fa-chart-line text-brand-500 mr-1"></i><b>Back Office</b>', 'Pemilik, manager', 'Laptop / HP', 'Atur menu, harga, outlet, staff; lihat laporan semua outlet'],
+                        ['<i class="fas fa-chart-line text-brand-500 mr-1"></i><b>Back Office</b>', 'Pemilik, manager', 'Laptop / HP', 'Atur katalog buku, stok, menu, harga, outlet, staff; lihat laporan & keuangan semua outlet'],
                         ['<i class="fas fa-cash-register text-brand-500 mr-1"></i><b>Kasir (POS)</b>', 'Kasir, waiter, manager', 'Tablet di outlet', 'Terima pesanan, meja, pembayaran, struk, shift'],
                         ['<i class="fas fa-fire-burner text-brand-500 mr-1"></i><b>Layar Dapur (KDS)</b>', 'Koki, barista', 'Tablet/TV di dapur', 'Melihat & menyelesaikan pesanan per stasiun'],
                         ['<i class="fas fa-book text-brand-500 mr-1"></i><b>Panduan</b>', 'Semua', 'Di mana saja', 'Halaman yang sedang Anda baca']
@@ -98,8 +98,9 @@
                     title: 'Urutan setup yang disarankan', html: `
                     <p>Ikuti urutan ini agar tablet kasir siap dipakai di hari pertama:</p>
                     <ol>
-                        <li><b>Daftar akun</b> usaha (trial 14 hari gratis).</li>
+                        <li><b>Login</b> dengan akun dari admin, lalu ganti password sementaranya.</li>
                         <li><b>Atur outlet</b>: alamat, pajak, service charge, pembulatan, struk.</li>
+                        <li><b>Isi katalog buku</b> (impor Excel) & stok awal, untuk outlet yang menjual buku.</li>
                         <li><b>Buat area & meja</b> (jika ada dine-in).</li>
                         <li><b>Buat kategori</b> beserta stasiun produksinya (Dapur/Bar).</li>
                         <li><b>Buat grup modifier/varian</b> (Ukuran, Level Pedas, Topping…).</li>
@@ -112,17 +113,15 @@
                     ${tip('Setiap langkah di bawah ini punya tanda centang. Tandai selesai agar progres Anda tercatat.')}`
                 },
                 {
-                    title: 'Daftar akun & langganan', html: `
-                    ${where('Halaman depan → tab "Daftar"')}
-                    <ol><li>Isi nama usaha/brand, nama Anda, no. HP, nama outlet pertama, email, dan password (min. 8 karakter).</li>
-                    <li>Klik <b>Daftar & mulai trial</b>. Anda langsung masuk ke Back Office.</li></ol>
-                    <h3>Trial & paket</h3>
-                    <ul><li><b>Trial 14 hari</b>: semua fitur, maksimal <b>1 outlet</b>.</li>
-                    <li><b>Paket berbayar</b>: dihitung <b>per outlet aktif</b> (3 outlet = 3 × harga paket, dst.).
-                        <br>Harga per outlet: <b>Basic Rp 100.000/bulan</b> (Rp 1.000.000/tahun) — tanpa Layar Dapur & Inventori; <b>Pro Rp 200.000/bulan</b> (Rp 2.000.000/tahun) — semua fitur.</li>
-                    <li>Setelah masa aktif habis ada <b>masa tenggang 3 hari</b>. Setelah itu kasir tidak bisa membuat transaksi baru, tetapi laporan tetap bisa dilihat dan data offline tetap tersinkron.</li></ul>
-                    ${where('Back Office → Pengaturan → Langganan')}
-                    <p>Status langganan, jumlah outlet berlangganan, dan riwayatnya terlihat di sana. Perpanjangan dilakukan oleh admin ReLa — sebutkan <b>ID usaha</b> Anda.</p>`
+                    title: 'Akun pemilik & login pertama', html: `
+                    ${where('Halaman depan → Login')}
+                    <ol><li>Admin membuat usaha di <b>Superadmin → Usaha baru</b>, beserta outlet pertama dan departemennya. Tidak ada pendaftaran di halaman depan.</li>
+                    <li>Pemilik menerima email login dan <b>password sementara</b> dari admin.</li>
+                    <li>Login, lalu ganti password di <b>Back Office → Pengaturan → Akun Saya</b>.</li></ol>
+                    <h3>Outlet & fitur</h3>
+                    <ul><li>Aplikasi ini <b>tanpa masa trial dan tanpa langganan</b>. Jumlah outlet tidak dibatasi.</li>
+                    <li>Outlet baru dibuat admin (<b>Superadmin → usaha → Outlet</b>). Setelah itu pemilik melengkapi alamat, pajak, struk, dan mejanya.</li>
+                    <li>Fitur seperti Konsinyasi, Pre-order, Voucher, Bahan Baku Kafe, Layar Dapur, dan Toko online dinyalakan atau dimatikan admin di <b>Superadmin → usaha → Fitur</b>.</li></ul>`
                 },
                 {
                     title: 'Pengaturan outlet, pajak & service', html: `
@@ -236,14 +235,14 @@
                     title: 'Channel, metode bayar & aturan kasir', html: `
                     ${where('Back Office → Pengaturan')}
                     <ul><li><b>Channel penjualan</b>: aktifkan/nonaktifkan, ubah nama, markup harga, dan komisi. Bisa menambah channel baru (mis. Maxim Food).</li>
-                    <li><b>Metode pembayaran</b>: Tunai, QRIS, Debit, Kredit, Transfer, e-wallet, Kompliment, Piutang. Tambahkan metode baru (mis. DANA, EDC Mandiri) dan tandai Tunai/Non-tunai.</li>
+                    <li><b>Metode pembayaran</b>: Tunai, QRIS, Debit, Kredit, Transfer, e-wallet, Kompliment, Piutang (bawaan nonaktif). <b>Kompliment</b> = diberikan gratis: tidak dihitung pendapatan dan tidak bisa diretur menjadi uang. Tambahkan metode baru (mis. DANA, EDC Mandiri) dan tandai Tunai/Non-tunai.</li>
                     <li><b>Batas diskon tanpa persetujuan</b>: diskon manual di atas persen ini butuh PIN manager (default 10%). Diskon nominal (Rp) dihitung setara persen dari subtotal. Outlet tanpa manager: naikkan batasnya, atau beri kasir senior hak <b>Diskon</b> di Staff & Akses.</li>
                     <li><b>Poin pelanggan</b>: aktifkan dan atur 1 poin setiap belanja Rp berapa.</li>
                     <li><b>Backup</b>: unduh seluruh data usaha (JSON) secara berkala.</li></ul>`
                 }
             ],
             quiz: [
-                { q: 'Masa trial berlaku untuk berapa outlet?', o: ['1 outlet', '5 outlet', 'Tidak terbatas'], a: 0, e: 'Trial dibatasi 1 outlet; langganan berbayar dihitung per outlet.' },
+                { q: 'Siapa yang membuat outlet baru?', o: ['Admin', 'Pemilik', 'Manager'], a: 0, e: 'Outlet baru dibuat admin di Superadmin → usaha → Outlet; pemilik melengkapi pengaturannya.' },
                 { q: 'Grup "Ukuran: Regular/Large" sebaiknya diatur dengan…', o: ['Min 0, Maks 3', 'Min 1, Maks 1', 'Min 0, Maks 1'], a: 1, e: 'Varian wajib pilih satu = minimal 1, maksimal 1.' },
                 { q: 'Kode pairing perangkat berlaku…', o: ['Selamanya', '15 menit dan sekali pakai', '1 hari'], a: 1, e: 'Kode pairing berlaku 15 menit dan hanya untuk satu perangkat.' },
                 { q: 'Harga menu Rp 40.000, service 5%, PBJT 10% termasuk service, order dine-in. Total yang ditagih?', o: ['Rp 44.000', 'Rp 46.200', 'Rp 46.000'], a: 1, e: '40.000 + service 2.000 = 42.000; pajak 10% × 42.000 = 4.200; total 46.200.' }
@@ -276,7 +275,7 @@
                     <ul><li>Cari berdasarkan nomor order, meja, atau nama pelanggan; filter <b>status</b>, <b>channel</b>, dan <b>metode pembayaran</b> (mis. hanya QRIS untuk dicocokkan dengan mutasi bank).</li>
                     <li>Kolom: waktu, no. order, outlet, channel, meja/pelanggan, kasir, pembayaran, promo/catatan, status, diskon, total, <b>dibayar</b>, <b>kembalian</b>. Daftar dibagi per halaman (◀ ▶ di bawah tabel).</li>
                     <li>Klik baris untuk melihat <b>detail</b>: item, modifier, void (dicoret + alasan), diskon, pajak, pembayaran, kembalian.</li>
-                    <li><b>Cetak</b> salinan struk atau <b>Refund</b> (wajib alasan). Refund tercatat di laporan & audit.</li>
+                    <li><b>Cetak</b> salinan struk atau <b>Refund</b> (wajib alasan). Refund tercatat di laporan & audit. Bahan makanan yang sudah terpakai tetap menjadi beban Laba-Rugi Kafe.</li>
                     <li><b>Export Excel</b> mengunduh <u>semua</u> transaksi sesuai filter (bukan hanya halaman yang tampil), lengkap dengan subtotal, service, pajak, dan baris TOTAL.</li></ul>
                     ${tip('Tombol <b>◀ ▶</b> di samping pilihan periode menggeser periode: Hari ini → kemarin, Bulan ini → bulan lalu, 7 hari → 7 hari sebelumnya.')}`
                 },
@@ -312,6 +311,7 @@
                     <li>Baris <b>kuning / merah "terlambat"</b> = durasi melewati target stasiun dapur. Ringkasan di atas: rata-rata waktu dapur & berapa persen terlambat.</li>
                     <li>Filter: cari produk/no. order, <b>bagian</b> (Kafe atau Buku &amp; ATK), <b>kategori</b>, <b>menu</b>, <b>channel/harga</b>, dan status (hanya terjual atau semua termasuk batal & belum bayar).</li>
                     <li>Rentang maksimal <b>31 hari</b> per tampilan (detailnya sangat banyak). Untuk rekap lebih panjang gunakan Rekap Produk atau Bulanan.</li>
+                    <li><b>Diretur</b> & <b>Nilai retur</b>: jumlah buku yang dikembalikan pelanggan dari baris itu. Qty dan Total di ringkasan sudah dikurangi retur.</li>
                     <li>Durasi hanya terisi bila outlet memakai Layar Dapur (KDS); tanpa KDS kolom durasi berisi "-".</li></ul>
                     ${where('Atur target: Back Office → Pengaturan → Target waktu dapur per stasiun (menit)')}
                     ${tip('Contoh: target Minuman 5 menit, Dapur 15 menit. Cek tab ini setelah jam ramai untuk melihat stasiun mana yang sering terlambat.')}`
@@ -351,7 +351,7 @@
             quiz: [
                 { q: 'Di mana melihat selisih uang laci per kasir?', o: ['Laporan → Shift', 'Menu & Harga', 'Perangkat'], a: 0, e: 'Laporan Shift menampilkan kas seharusnya, kas aktual, dan selisih.' },
                 { q: 'Ikon wifi kecil di samping nomor order berarti…', o: ['Order dibayar via QRIS', 'Order dibuat saat tablet offline', 'Order dari GoFood'], a: 1, e: 'Transaksi offline disinkronkan belakangan dan ditandai ikon tersebut.' },
-                { q: 'Laporan untuk pelaporan pajak daerah adalah…', o: ['Pajak & Service', 'Menu', 'Audit'], a: 0, e: 'Tab Pajak & Service berisi DPP, service, dan PBJT per hari atau per bulan.' },
+                { q: 'Laporan untuk pelaporan pajak daerah adalah…', o: ['Pajak & Service', 'Rekap Produk', 'Audit'], a: 0, e: 'Tab Pajak & Service berisi DPP, service, dan PBJT per hari atau per bulan.' },
                 { q: 'Di mana melihat item yang terlambat keluar dari dapur?', o: ['Laporan → Produk → Item Terjual', 'Laporan → Shift', 'Pengaturan → Printer'], a: 0, e: 'Item Terjual menampilkan durasi dapur dan menandai item yang melewati target stasiun.' },
                 { q: 'Untuk membandingkan penjualan antar cabang per bulan, gunakan…', o: ['Penjualan → Perbandingan', 'Produk → Kategori', 'Kontrol → Audit'], a: 0, e: 'Perbandingan menampilkan bulan × outlet berdampingan plus tahun lalu.' }
             ]
@@ -537,7 +537,7 @@
                     title: 'Refund', html: `
                     <ol><li>Menu nama → <b>Riwayat transaksi</b> → klik transaksinya → tombol <b>Refund</b> (hanya transaksi lunas; bisa juga dari Back Office → Transaksi).</li>
                     <li>Isi alasan, lalu persetujuan manager.</li>
-                    <li>Kembalikan uang ke pelanggan. Jika dibayar tunai, refund mengurangi kas seharusnya di shift berjalan.</li></ol>
+                    <li>Kembalikan uang ke pelanggan. Jika dibayar tunai, refund mengurangi kas seharusnya di shift berjalan. Bagian yang dibayar voucher kembali ke saldo voucher; bagian <b>Kompliment</b> tidak ada uang yang dikembalikan.</li></ol>
                     ${warn('Refund hanya bisa dilakukan saat <b>online</b>.')}`
                 }
             ],
@@ -602,7 +602,7 @@
                     <li>Hitung uang fisik di laci, ketik di <b>Kas aktual</b>.</li>
                     <li>Sistem membandingkan dengan <b>kas seharusnya</b> dan menampilkan <b>selisih</b>.</li>
                     <li>Cetak laporan shift; layar terkunci untuk kasir berikutnya.</li></ol>
-                    <p><b>Kas seharusnya</b> = modal awal + penjualan tunai (setelah kembalian) + kas masuk − kas keluar − refund tunai.</p>
+                    <p><b>Kas seharusnya</b> = modal awal + penjualan tunai (setelah kembalian) + kas masuk − kas keluar − refund & retur tunai + DP/voucher yang diterima tunai − DP/voucher yang dikembalikan tunai.</p>
                     ${sim('shiftclose', 'Hitung kas seharusnya & selisih')}
                     ${tip('Order terbuka tidak harus dibayar sebelum tutup shift; order tersebut bisa dibayar di shift berikutnya.')}`
                 },
@@ -858,11 +858,13 @@
                         ['Uang tunai', 'Keluar dari laci (mengurangi kas shift)'],
                         ['Non-tunai', 'Dicatat; transfer balik dilakukan manual']
                     ])}
+                    <p>Bagian yang dibayar <b>voucher, kredit tukar, atau Kompliment</b> tidak bisa dikembalikan sebagai uang, karena toko tidak menerima uang untuk bagian itu. Pilih <b>Kredit tukar barang</b>. Contoh: belanja Rp120.000 dibayar Kompliment Rp60.000 dan tunai Rp60.000 → uang yang bisa kembali paling banyak Rp60.000.</p>
                     ${warn('Retur butuh koneksi internet. Menu kafe tidak bisa diretur — gunakan Refund untuk membatalkan seluruh transaksi.')}`
                 }
             ],
             quiz: [
-                { q: 'Pelanggan ingin menukar buku cacat dengan judul lain. Pilihan pengembalian yang tepat…', o: ['Uang tunai', 'Kredit tukar barang', 'Refund seluruh order'], a: 1, e: 'Kredit tukar menghasilkan kode RET… yang dipakai membayar buku pengganti.' }
+                { q: 'Pelanggan ingin menukar buku cacat dengan judul lain. Pilihan pengembalian yang tepat…', o: ['Uang tunai', 'Kredit tukar barang', 'Refund seluruh order'], a: 1, e: 'Kredit tukar menghasilkan kode RET… yang dipakai membayar buku pengganti.' },
+                { q: 'Buku yang diberikan sebagai Kompliment ingin dikembalikan pelanggan. Pengembaliannya…', o: ['Uang tunai dari laci', 'Kredit tukar barang', 'Transfer'], a: 1, e: 'Pelanggan tidak pernah membayar, jadi tidak ada uang yang dikembalikan. Yang tersedia hanya kredit tukar barang.' }
             ]
         },
 
@@ -1111,7 +1113,7 @@
         // ---------------------------------------------------------------------------------
         {
             id: 'selforder', icon: 'fa-qrcode', title: 'Pesan mandiri (QR meja)', roles: ['owner', 'manager', 'cashier', 'waiter'], minutes: 8,
-            desc: 'Tamu memindai QR di meja, memesan sendiri; kasir menerima pop-up lalu Terima/Tolak. Pembayaran tetap di kasir. Paket Pro.',
+            desc: 'Tamu memindai QR di meja, memesan sendiri; kasir menerima pop-up lalu Terima/Tolak. Pembayaran tetap di kasir.',
             lessons: [
                 {
                     title: 'Cara kerja pesan mandiri', html: `
@@ -1137,7 +1139,7 @@
                     ${table(['Pengaturan', 'Di mana', 'Gunanya'], [
                         ['Terima pesanan dari QR meja', 'Outlet & Meja → Pengaturan outlet', 'Matikan sementara bila dapur penuh/tutup; tamu melihat pesan "silakan pesan ke kasir"'],
                         ['Ganti kode', 'Dialog QR → Ganti kode pada meja', 'Bila QR difoto & disalahgunakan: QR lama langsung tidak berlaku, cetak ulang meja itu'],
-                        ['Fitur Pesan mandiri', 'Diatur admin ReLa', 'Termasuk paket Pro; butuh fitur Meja']
+                        ['Fitur Pesan mandiri', 'Superadmin → usaha → Fitur (admin)', 'Menyalakan/mematikan fitur ini; butuh fitur Meja']
                     ])}
                     ${warn('Setiap QR berisi kode rahasia mejanya — pesanan otomatis tercatat di meja itu. Jangan menukar QR antar meja.')}`
                 },
@@ -1170,7 +1172,7 @@
     const FAQ = [
         ['Lupa PIN', 'Minta manager/pemilik mengganti PIN di Back Office → Staff & Akses → edit staff → isi PIN baru.'],
         ['"PIN terkunci sementara"', 'PIN salah 5 kali. Tunggu 15 menit, atau minta pemilik mengatur ulang PIN.'],
-        ['Lupa password Back Office', 'Halaman login → Lupa password. Jika email tidak masuk, minta pemilik (untuk akun manager) atau admin ReLa mereset password.'],
+        ['Lupa password Back Office', 'Halaman login → Lupa password. Jika email tidak masuk, minta pemilik (untuk akun manager) atau admin mereset password.'],
         ['Password ditolak saat login', 'Ketuk ikon mata di kolom password untuk melihat apa yang terketik (cek huruf besar/kecil & spasi). Setelah muncul pesan salah, kursor otomatis kembali ke kolom password — langsung ketik ulang. Masih gagal? Pakai Lupa password.'],
         ['Menu baru tidak muncul di kasir', 'Tablet memuat ulang data setiap 10 menit. Paksa: menu nama → Sinkronisasi → Muat ulang data. Pastikan menu aktif dan "Dijual" di outlet tersebut.'],
         ['Tablet menampilkan "Perangkat tidak terdaftar"', 'Perangkat dicabut aksesnya. Minta kode pairing baru dari Back Office → Perangkat.'],
@@ -1182,12 +1184,12 @@
         ['Jenis supplier tidak bisa diubah', 'Masih ada judul, PO terbuka, atau penjualan titipan belum di-settle yang memakai jenis lama. Pilih "Beli putus & konsinyasi" (Keduanya), atau selesaikan/pindahkan dulu.'],
         ['Voucher/DP ditolak saat bayar', 'Kode salah, saldo kurang, voucher kedaluwarsa/dibatalkan, atau DP milik outlet lain. Fitur ini butuh koneksi internet.'],
         ['Fitur pre-order/voucher/konsinyasi dimatikan admin, tetapi menunya masih ada', 'Disengaja: masih ada DP, saldo voucher, atau hak supplier yang belum selesai. Menu tetap terbuka hanya untuk menyelesaikannya (diambil, dipakai bayar, dibatalkan, di-settle); membuat yang baru tidak bisa. Menu hilang sendiri setelah saldonya habis.'],
-        ['Retur ditolak: "dibayar dengan voucher/kredit tukar"', 'Bagian yang dibayar voucher/kredit tukar tidak bisa dikembalikan sebagai uang. Pilih Pengembalian: Kredit tukar barang (kode RET), atau kembalikan uang hanya sebesar yang dibayar tunai/non-tunai.'],
+        ['Retur ditolak: "dibayar dengan voucher/kredit tukar/Kompliment"', 'Bagian yang dibayar voucher, kredit tukar, atau Kompliment tidak bisa dikembalikan sebagai uang. Pilih Pengembalian: Kredit tukar barang (kode RET), atau kembalikan uang hanya sebesar yang dibayar tunai/non-tunai.'],
         ['Penyesuaian stok ditolak karena melebihi stok', 'Jumlah pengurangan lebih besar dari stok di sistem. Periksa jumlahnya, atau lakukan stok opname untuk menyamakan stok.'],
         ['Tidak bisa mengganti penitip sebuah judul', 'Masih ada buku titipan penitip lama di toko. Tarik dulu lewat Konsinyasi → Stok titipan, baru ganti penitipnya.'],
         ['Penitip minta bukunya dikembalikan', 'Back Office → Konsinyasi → baris penitip → Stok titipan → isi jumlah → Tarik & cetak tanda terima. Settle dulu penjualan yang sudah terjadi.'],
         ['Supplier tidak muncul di pilihan PO/penerimaan', 'Jenis supplier tidak cocok dengan jenis barang. Ubah Jenis supplier menjadi Konsinyasi atau Keduanya di tab Supplier.'],
-        ['Banner merah "Langganan berakhir"', 'Hubungi admin ReLa untuk perpanjangan. Laporan tetap bisa dibuka, transaksi baru tidak bisa dibuat.'],
+        ['Banner merah "Langganan ditangguhkan"', 'Usaha dinonaktifkan admin. Laporan tetap bisa dibuka, transaksi baru tidak bisa dibuat. Minta admin mengaktifkannya lagi di Superadmin → usaha → Ubah.'],
         ['Struk tidak tercetak otomatis', 'Cetak otomatis hanya untuk printer thermal (Web Serial/BLE/RawBT). Dengan Print browser, tekan tombol Cetak.'],
         ['Lupa tutup shift / lupa tutup hari', 'Manager atau pemilik: Back Office → Dashboard → kotak kuning "Perlu perhatian" → Tutup shift (isi uang fisik di laci), batalkan/bayar order lama, lalu Tutup hari atau "Tutup semua berurutan". Di tablet, manager: menu nama → Tutup hari → pilih hari yang terlewat. Laporan → Shift selalu menampilkan shift yang masih buka.'],
         ['Banner kuning "Perlu perhatian" di tablet', 'Ada shift yang lupa ditutup, order terbuka dari hari lalu, atau hari yang belum ditutup di outlet ini. Manager: ketuk banner → Tutup hari. Kasir: panggil manager / pemilik.'],
@@ -1195,7 +1197,7 @@
         ['Tanggal laporan terasa "mundur"', 'Transaksi sebelum jam pergantian hari bisnis (default 04:00) masuk ke hari sebelumnya. Ubah di Pengaturan outlet.'],
         ['Staff tidak bisa login saat offline ("belum bisa login offline")', 'Demi keamanan, setiap staff perlu login sekali saat online (setelah PIN dibuat/diganti atau setelah pembaruan aplikasi). Setelah itu login & persetujuan manager tetap bisa dilakukan saat offline.'],
         ['Memasukkan / upload banyak menu sekaligus (impor Excel)', 'Back Office → Menu & Harga → Impor Excel → Unduh template Excel. Isi Nama & Harga (wajib), kategori/stasiun/pajak bisa dipilih dari daftar, lalu Pilih berkas (unggah/upload file Excel) → periksa pratinjau → Simpan. Menu dengan SKU/nama sama akan diperbarui. Varian (level pedas, ukuran, topping) diisi di sheet Varian lalu nama grupnya ditulis di kolom Varian pada sheet Menu. Untuk ubah harga massal: Unduh menu saat ini (termasuk varian) → ubah di Excel → impor lagi.'],
-        ['Menu Meja, Layar Dapur, Inventori, atau Promo tidak muncul', 'Fitur itu dinonaktifkan untuk usaha Anda oleh admin ReLa (tidak semua usaha membutuhkannya). Hubungi admin ReLa untuk mengaktifkan. Tablet menyesuaikan setelah memuat ulang data.'],
+        ['Menu Meja, Layar Dapur, Inventori, atau Promo tidak muncul', 'Fitur itu dimatikan admin. Minta admin menyalakannya di Superadmin → usaha → Fitur. Tablet menyesuaikan setelah memuat ulang data.'],
         ['Export laporan ke Excel', 'Buka laporan atau Transaksi → atur outlet, periode, dan filter → klik Export Excel. Berkas .xlsx berisi judul, periode, header berwarna, angka berformat Rupiah, dan baris TOTAL otomatis. Semua baris sesuai filter ikut terunduh.'],
         ['Mencari transaksi QRIS/EDC saja', 'Back Office → Transaksi → pilih "Semua pembayaran" → QRIS (atau metode lain). Cocok untuk mencocokkan dengan mutasi bank. Export Excel ikut terfilter.'],
         ['Melihat penjualan per bulan / setahun', 'Laporan → Penjualan → Bulanan, pilih Tahun. Ada perbandingan dengan tahun lalu dan rincian per outlet. Untuk membandingkan cabang: tab Perbandingan.'],
@@ -1207,7 +1209,7 @@
         ['Laporan Item Terjual "maksimal 31 hari"', 'Detail per item sangat banyak, jadi dibatasi 31 hari per tampilan/ekspor. Persempit periode (tombol ◀ ▶ menggeser per bulan) atau gunakan Rekap Produk/Bulanan untuk periode panjang.'],
         ['Pesan "Terlalu banyak permintaan"', 'Perlindungan server terhadap lonjakan permintaan dari satu jaringan. Tunggu ±10 detik lalu coba lagi.'],
         ['Semua halaman tiba-tiba error / "Coba lagi" terus (Back Office & tablet)', 'Kemungkinan kuota harian Cloudflare paket gratis habis (Superadmin → Sistem menampilkan error "Exceeded allowed rows read"). Data tetap aman; aplikasi pulih sendiri pukul 07.00 WIB saat kuota reset. Tablet tetap bisa berjualan offline dan menyinkronkan transaksi setelah pulih. Untuk pemakaian harian dengan katalog besar, gunakan Cloudflare Workers Paid (US$5/bulan).'],
-        ['Pesan mandiri / QR meja tidak bisa dibuka tamu', 'Cek: fitur Pesan mandiri aktif (paket Pro, diatur admin ReLa), fitur Meja aktif, outlet mengaktifkan "Terima pesanan dari QR meja" (Pengaturan outlet), dan QR belum diganti kodenya. QR lama setelah Ganti kode memang tidak berlaku — cetak ulang.'],
+        ['Pesan mandiri / QR meja tidak bisa dibuka tamu', 'Cek: fitur Pesan mandiri aktif (Superadmin → usaha → Fitur), fitur Meja aktif, outlet mengaktifkan "Terima pesanan dari QR meja" (Pengaturan outlet), dan QR belum diganti kodenya. QR lama setelah Ganti kode memang tidak berlaku — cetak ulang.'],
         ['Pesanan QR tidak muncul di kasir', 'Pastikan tablet online (indikator hijau) dan staff yang login punya hak membuat pesanan. Ketuk lencana oranye Pesanan QR di atas, atau buka menu → Sinkronisasi → Muat ulang data.'],
         ['Tidak bisa tutup hari: masih ada pesanan QR menunggu', 'Terima atau tolak pesanan dari tablet kasir (lencana Pesanan QR), lalu tutup hari lagi.'],
         ['Membuat paket / bundle menu (mis. burger + kentang + minum)', 'Back Office → Promo & Pelanggan → Paket Promo → + Paket Promo. Isi tetap (menu & jumlah), pilihan (mis. Pilih minuman), harga paket, dan jadwal berlaku. Paket tampil di kasir & pesan QR pada kategori Paket Promo; isi dikirim ke dapur/bar masing-masing.'],

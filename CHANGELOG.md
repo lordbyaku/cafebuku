@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.1] — 2026-12-28
+### Keamanan uang
+- Retur buku yang dibayar **Kompliment** tidak bisa lagi dikembalikan sebagai uang (tunai maupun non-tunai); hanya kredit tukar barang. Bila sebagian dibayar uang, yang bisa kembali paling banyak sebesar uang yang diterima. Aturannya sama dengan voucher dan kredit tukar.
+
+### Dokumentasi
+- Panduan: pelajaran trial & langganan (tidak berlaku di edisi ini) diganti **Akun pemilik & login pertama**; rumus kas seharusnya mencakup retur, DP, dan voucher tunai; ditambah penjelasan Kompliment, kolom Diretur, dan aturan retur; FAQ dan kuis disesuaikan.
+- README: daftar fitur, peran Superadmin, jumlah skenario tes, dan nama bucket foto diperbarui.
+
 ## [1.6.0] — 2026-12-28
 ### Laba-Rugi
 - **Bahan kafe terbuang** dan **selisih opname/penyesuaian** bahan menjadi beban Kafe. Opname pertama suatu bahan, atau yang pertama setelah fitur Bahan Baku Kafe dinyalakan lagi, hanya menetapkan stok awal sehingga HPP tidak dibebankan dua kali.

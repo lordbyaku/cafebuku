@@ -811,6 +811,20 @@ await t('K3 laba tidak dobel: bahan kafe (nyala-mati-nyala), refund, voucher pro
     assert.deepEqual((await pnl()).total, p.total);
     await feat(true);
 });
+await t('K4 retur Kompliment tidak bisa dicairkan menjadi uang; bagian yang dibayar uang tetap bisa', async () => {
+    const ret = (ord, qty, method) => one(K1, op('order.return', ord.id, { return_id: 'RETC' + randomUUID().slice(0, 8), items: [{ item_id: ord.items[0].id, qty }], reason: 'Salah beli', method, ...APV }));
+    const full = expectOk(await sell(K1, sh1b, pPeta, 1, [{ method: 'compliment', amount: 60000 }])).order;
+    expectCode(await ret(full, 1, 'cash'), 'refund_credit_only', 'kompliment penuh tidak boleh jadi tunai');
+    expectCode(await ret(full, 1, 'qris'), 'refund_credit_only', 'kompliment penuh tidak boleh jadi non-tunai');
+    expectCode(await ret(full, 1, 'compliment'), 'payment_invalid', 'pengembalian ke Kompliment ditolak');
+    assert.equal(expectOk(await ret(full, 1, 'exchange')).return.amount, 60000, 'ditukar barang tetap boleh');
+    // separuh kompliment, separuh tunai: uang yang keluar paling banyak sebesar uang yang masuk
+    const half = expectOk(await sell(K1, sh1b, pPeta, 2, [{ method: 'compliment', amount: 60000 }, { method: 'cash', amount: 60000 }])).order;
+    expectCode(await ret(half, 2, 'cash'), 'refund_credit_only', 'melebihi uang yang dibayar');
+    assert.equal(expectOk(await ret(half, 1, 'cash')).return.amount, 60000);
+    expectCode(await ret(half, 1, 'cash'), 'refund_credit_only', 'uangnya sudah dikembalikan semua');
+    expectOk(await ret(half, 1, 'exchange'));
+});
 await t('A5 admin menambah & mengubah usaha (tenant); data antar-usaha terpisah; pemilik tidak bisa', async () => {
     assert.equal((await call('POST', '/admin/tenants', { business_name: 'X', owner_name: 'Y', email: `y+${stamp}@contoh.id` }, U)).status, 403);
     const c = await ok('POST', '/admin/tenants', { business_name: 'Usaha Kedua', owner_name: 'Budi', email: `budi+${stamp}@contoh.id`, outlet_name: 'Pusat', has_books: true, has_cafe: false }, A);

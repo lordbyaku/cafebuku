@@ -698,7 +698,7 @@ function returnItems(t, a, op, order, ctx, approval, events) {
     const methods = Object.fromEntries(paymentMethods(t).map(m => [m.code, m]));
     const method = String(p.method || 'cash');
     if (!methods[method]) throw OpError('payment_invalid', 'Cara pengembalian tidak dikenal');
-    if (method === 'voucher' || method === 'deposit') throw OpError('payment_invalid', 'Pengembalian retur tidak bisa ke voucher/DP — pilih tunai, non-tunai, atau kredit tukar');
+    if (method === 'voucher' || method === 'deposit' || method === 'compliment') throw OpError('payment_invalid', 'Pengembalian retur tidak bisa ke voucher/DP/Kompliment — pilih tunai, non-tunai, atau kredit tukar');
     const id = OrderOps.SAFE_ID.test(String(p.return_id || '')) ? String(p.return_id) : null;
     if (!id) throw OpError('invalid', 'ID retur wajib');
     if (t.db.one('SELECT id FROM sale_returns WHERE id = ?', id)) throw OpError('duplicate', 'Retur ini sudah tercatat');
@@ -725,15 +725,15 @@ function returnItems(t, a, op, order, ctx, approval, events) {
         if (it.consign) { sum.consign_sales += part.net; }
         moveStock(t, { outlet_id: o.outlet_id, product_id: it.product_id, qty: q, type: 'return', ref: o.order_no, doc_id: id, by: actorName(a), note: String(p.reason).slice(0, 120) });
     }
-    // Bagian yang dibayar voucher/kredit tukar tidak boleh keluar sebagai uang (voucher promo/gift card tidak bisa dicairkan):
+    // Bagian yang dibayar voucher/kredit tukar/Kompliment tidak boleh keluar sebagai uang (toko tidak menerima uang untuk bagian itu):
     // pengembalian uang maksimal = yang dibayar dengan uang − pengembalian uang sebelumnya; sisanya wajib kredit tukar.
     if (method !== 'exchange') {
-        const credit = (o.payments || []).filter(x => x.method === 'voucher' || x.method === 'exchange').reduce((s, x) => s + (Number(x.amount) || 0), 0);
+        const credit = (o.payments || []).filter(x => ['voucher', 'exchange', 'compliment'].includes(x.method)).reduce((s, x) => s + (Number(x.amount) || 0), 0);
         if (credit > 0) {
             const paid = (o.totals.total || 0) + (o.rounding || 0);
             const prevMoney = (o.returns || []).filter(r => r.method !== 'exchange').reduce((s, r) => s + r.amount, 0);
             const room = Math.max(0, paid - credit - prevMoney);
-            if (sum.amount > room) throw OpError('refund_credit_only', `Transaksi ini dibayar Rp${credit.toLocaleString('id-ID')} dengan voucher/kredit tukar. Uang yang bisa dikembalikan tinggal Rp${room.toLocaleString('id-ID')} — pilih "Kredit tukar barang" untuk retur ini.`);
+            if (sum.amount > room) throw OpError('refund_credit_only', `Transaksi ini dibayar Rp${credit.toLocaleString('id-ID')} dengan voucher/kredit tukar/Kompliment. Uang yang bisa dikembalikan tinggal Rp${room.toLocaleString('id-ID')} — pilih "Kredit tukar barang" untuk retur ini.`);
         }
     }
     // bagi hasil konsinyasi dibalik sebesar jumlah yang diretur

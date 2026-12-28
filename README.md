@@ -13,12 +13,13 @@ Dokumen: [CHANGELOG.md](CHANGELOG.md) · PRD awal: `PRD OmniShelf POS — …md`
 |---|---|
 | **Outlet & departemen** | Tiap outlet memilih *Toko buku & ritel* dan/atau *Kafe*. Outlet gabungan menjual keduanya dalam satu bill; cabang khusus buku tidak menampilkan menu kafe/meja. |
 | **Katalog buku** | 10.000+ judul (diuji), data bibliografi, buku & ATK/merch, harga per outlet, harga coret, rak, stok minimum; isi otomatis dari ISBN (Open Library + Perpusnas ISBN + OneSearch Indonesia; Google Books opsional dengan secret `GOOGLE_BOOKS_KEY`); impor Excel bertahap; label barcode EAN-13 (A4/roll). |
-| **Kasir** | Scan barcode/ISBN (pemindai keyboard), katalog tersimpan di tablet (IndexedDB, sinkron delta) sehingga cari & jual tetap jalan offline; cek stok cabang lain; retur sebagian & tukar barang (kode kredit RET…); struk dengan harga coret & rincian Buku/Kafe. |
+| **Kasir** | Scan barcode/ISBN (pemindai keyboard), katalog tersimpan di tablet (IndexedDB, sinkron delta) sehingga cari & jual tetap jalan offline; cek stok cabang lain; retur sebagian & tukar barang (kode kredit RET…; bagian yang dibayar voucher/kredit tukar/Kompliment tidak bisa dicairkan menjadi uang); struk dengan harga coret & rincian Buku/Kafe. |
 | **Pajak per departemen** | Kafe: PBJT/PB1 + service. Buku: bebas pajak; pajak ritel (mis. PPN) hanya untuk barang bertanda kena pajak. |
 | **Stok & pembelian** | Judul baru didaftarkan langsung di form PO/penerimaan (scan ISBN) atau tempel/impor faktur Excel (`POST /products/resolve`: mencocokkan ISBN/barcode/nama, judul lama tidak ditimpa); PO → penerimaan sebagian → HPP rata-rata tertimbang & hutang supplier (jatuh tempo); retur ke supplier (nota kredit); transfer antar cabang (Dikirim → Diterima, selisih tercatat); stok opname scan per rak/kategori; penyesuaian; kartu stok. |
 | **Konsinyasi** | 3 skema: bagi hasil % omzet, fee tetap toko per unit, harga titip nett. Hak supplier dicatat per penjualan (retur/refund mengurangi), settlement per supplier. **Stok titipan** per penitip (masuk/terjual/ditarik/sisa per judul & cabang) dan **tarik titipan** tidak laku ke penitip dengan tanda terima; opsi akhiri titipan (judul habis dinonaktifkan). |
 | **Promo harga** | Diskon % per penerbit/kategori/pengarang/supplier/semua, periode & outlet; diskon terbesar yang dipakai, harga lama dicoret. |
 | **Keuangan** | Laba-Rugi Buku vs Kafe (HPP, hak supplier, komisi channel, selisih stok, bahan terbuang, voucher promo & kompliment, buku titipan hilang, pendapatan lain-lain, pajak di dalam harga dikeluarkan, biaya per departemen + biaya bersama yang dialokasikan menurut porsi pendapatan); penjualan per departemen. |
+| **Laporan Penjualan** | Harian, bulanan, perbandingan cabang, pembayaran, pajak; grup Produk dengan pilihan Semua/Kafe/Buku & ATK, filter kategori & urut kolom; Item Terjual dengan jumlah & nilai retur; semua bisa diekspor ke Excel. |
 | **Laporan buku** | Terlaris per judul/penerbit/pengarang/kategori/supplier, nilai persediaan, stok lambat, saran pemesanan ulang, konflik stok offline. |
 | **Toko online** | Website belanja buku (Worker terpisah, folder `shop/`): katalog, harga, promo & stok dari POS; ambil di toko atau kirim (ongkir per zona & berat); transfer bank dengan bukti, payment gateway Midtrans siap pakai; stok ditahan saat checkout; pesanan dikelola di Back Office & tablet. Lihat *Toko online*. |
 | **Multi-cabang aman** | Kasir & perangkat hanya untuk outlet-nya; manajer dibatasi outlet yang ditugaskan (dokumen, stok, laporan, order); settlement konsinyasi hanya untuk akses semua outlet. |
@@ -29,10 +30,10 @@ Mode **satu pemilik** (`SINGLE_OWNER=1`): tanpa langganan/batas outlet. **Tidak 
 | Halaman | Untuk |
 |---|---|
 | `/` | Login pemilik/manajer, penyiapan pertama, pairing perangkat |
-| `/backoffice.html` | Dashboard, transaksi, laporan, keuangan departemen, katalog buku, stok & pembelian, konsinyasi, laporan buku, menu kafe, outlet, staff, pengaturan |
+| `/backoffice.html` | Dashboard, transaksi, laporan, keuangan departemen, katalog buku, stok & pembelian, konsinyasi, pre-order & voucher, laporan buku, toko online, menu & bahan baku kafe, outlet, staff, pengaturan |
 | `/pos.html` | Kasir di tablet (PIN staff) |
 | `/kds.html` | Layar dapur/bar (outlet kafe) |
-| `/admin.html` | Superadmin teknis (backup, Mode AI, sistem) |
+| `/admin.html` | Superadmin: usaha, outlet, saklar fitur, usaha demo, backup, Mode AI, sistem |
 | `/tutorial.html` | Panduan & training per peran |
 
 ## Menjalankan lokal
@@ -48,7 +49,7 @@ Test:
 ```bash
 npm test
 ```
-Skenario toko buku (32 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
+Skenario toko buku (35 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
 ```bash
 node scripts/books-scenarios.mjs http://localhost:8787
 ```
@@ -75,9 +76,10 @@ Data demo di **situs live** (hanya untuk akun **Workers Paid** — lihat *Kuota 
 
 ### Pre-order (DP) & voucher
 - **Pre-order**: kasir → Order → *Pre-order & Voucher* — pesan judul yang belum ada (boleh di luar katalog) dengan DP, tambah DP, tandai datang + kabar WhatsApp, diambil dengan metode bayar sistem **DP Pre-order** (pilih dari daftar DP aktif outlet; pencarian longgar nama/HP/judul/nomor `PRE-YYMM-####`). Buku lebih murah dari DP: **Kembalikan sisa DP** (tunai dari laci/non-tunai, `POST /preorders/:id/settle`) dengan bukti bertanda tangan. Batal: DP dikembalikan semua/sebagian atau hangus (PIN manager untuk kasir). DP hanya dipotong di outlet tempat memesan.
-- **Voucher / gift card**: dijual di kasir (kode acak 12 karakter, saldo bisa dipakai bertahap di semua outlet, masa berlaku); voucher promo gratis (banyak sekaligus) dari Back Office. Bayar dengan metode sistem **Voucher**; refund order mengembalikan saldo.
+- **Voucher / gift card**: dijual di kasir (kode acak 12 karakter, saldo bisa dipakai bertahap di semua outlet, masa berlaku); voucher promo gratis (banyak sekaligus) dari Back Office. Bayar dengan metode sistem **Voucher**; refund order mengembalikan saldo. Voucher promo yang dipakai = potongan pendapatan; gift card = penjualan penuh.
+- **Kompliment**: tidak dihitung pendapatan (HPP & pajaknya beban promosi) dan returnya hanya bisa menjadi kredit tukar barang, bukan uang (`refund_credit_only`, `src/tenant/orders.js`).
 - **Laba-Rugi**: beban di luar rekap penjualan ditulis sekali saat kejadian ke `pnl_entries` (`src/tenant/pnl-entries.js`) dan dibalik persis saat refund. Opname bahan kafe pertama, atau yang pertama setelah fitur `inventory` dinyalakan lagi, hanya stok awal (`stock.counted_at` vs meta `inventory_resumed_at`).
-- **Akuntansi**: DP & penjualan voucher = titipan pelanggan (tabel `deposit_moves`), **bukan** penjualan; pendapatan diakui saat dipakai bayar. Tunai DP/voucher masuk/keluar laci dan ikut "kas seharusnya" shift. Back Office → *Pre-order & Voucher* → Ringkasan menampilkan saldo titipan & mutasi.
+- **Akuntansi**: DP & penjualan voucher = titipan pelanggan (tabel `deposit_moves`), **bukan** penjualan; pendapatan diakui saat dipakai bayar. DP hangus dan voucher berbayar yang dibatalkan tanpa pengembalian = pendapatan lain-lain. Tunai DP/voucher masuk/keluar laci dan ikut "kas seharusnya" shift. Back Office → *Pre-order & Voucher* → Ringkasan menampilkan saldo titipan & mutasi.
 - Keduanya bisa dinyalakan/dimatikan admin (fitur `preorder` & `giftcard`). Semua aksi butuh koneksi internet.
 
 ### Peran admin
@@ -145,11 +147,11 @@ Superadmin → klik tenant → **Backup**: "Backup sekarang" dan **Pulihkan** (k
 Database inti (D1) punya Time Travel bawaan Cloudflare (pemulihan titik waktu 30 hari): `npx wrangler d1 time-travel restore relapos-buku-core --timestamp <waktu>`.
 
 ## Foto menu & sampul buku (R2)
-Foto menu disimpan di bucket R2 `relapos-media` (binding `MEDIA`), kunci `<id usaha>/<id foto>` (acak, immutable, cache 1 tahun).
+Foto menu disimpan di bucket R2 `relapos-buku-media` (binding `MEDIA`), kunci `<id usaha>/<id foto>` (acak, immutable, cache 1 tahun).
 - **Dengan domain gambar** (disarankan): R2 → `relapos-buku-media` → Settings → Custom Domains → mis. `img-buku.kebabdotcom.id` (atau `npx wrangler r2 bucket domain add relapos-buku-media --domain img-buku.kebabdotcom.id --zone-id <Zone ID>`), lalu isi var `MEDIA_URL` = `https://img-buku.kebabdotcom.id` → deploy. Foto dilayani langsung dari cache Cloudflare: **tidak dihitung request Worker/Durable Object**.
 - **Tanpa domain gambar** (`MEDIA_URL` kosong): foto lewat `/api/f/<id usaha>/<id foto>`, Worker membaca langsung dari R2 (tanpa Durable Object).
 - Foto lama yang masih di SQLite tenant: tetap tampil, disalin ke R2 saat pertama dibuka, dipindahkan otomatis tiap malam (alarm), atau sekaligus dari Superadmin → Sistem → "Pindahkan foto lama sekarang".
-- Instalasi baru: `npx wrangler r2 bucket create relapos-media`. Tablet menyimpan foto di cache perangkat (aman offline) dari kedua alamat.
+- Instalasi baru: `npx wrangler r2 bucket create relapos-buku-media`. Tablet menyimpan foto di cache perangkat (aman offline) dari kedua alamat.
 - Catatan: foto di R2 tidak termasuk berkas ekspor/backup tenant (bucket terpisah & tetap ada).
 
 ## Email (reset password & ringkasan error)
@@ -184,7 +186,7 @@ Back Office → Promo & Pelanggan → **Paket Promo**: beberapa menu dengan satu
 - Tamu membuka `/pesan.html#<id usaha>.<kode meja>` (kode di hash agar tidak tercatat di log/Referer): menu & harga dine-in, varian, catatan, nama panggilan → **Kirim** → status (menunggu / diterima + nomor order / ditolak + alasan). Pembayaran di kasir.
 - API publik `/api/public/<id usaha>/menu|orders|orders/:id`: Worker cek usaha + paket/fitur (D1), Durable Object cek kode meja, saklar outlet, lisensi, menu/varian/stok. Batas: 30 baris & 50 porsi per item, 3 pesanan menunggu per meja, 8 pesanan/10 menit per meja, 60 menunggu per outlet, ditambah rate limit WAF per IP; `client_id` mencegah dobel saat kirim ulang.
 - Pesanan masuk antrean `self_orders` (bukan order). Tablet kasir: pop-up + bunyi + lencana; **Terima** = klaim atomik (satu tablet saja) lalu tablet membuat order lewat operasi biasa (buka meja / tambah ke order meja yang terbuka → kirim dapur), sehingga harga dihitung ulang server, tiket dapur/KDS/printer & offline sama seperti input kasir. **Tolak** dengan alasan. Tutup hari ditahan bila masih ada pesanan QR menunggu. Antrean dibersihkan setelah 14 hari.
-- Foto menu di halaman tamu memakai domain gambar R2 (lihat **Foto menu (R2)**) sehingga tidak menambah request Worker.
+- Foto menu di halaman tamu memakai domain gambar R2 (lihat **Foto menu & sampul buku (R2)**) sehingga tidak menambah request Worker.
 
 ## Asisten panduan (Tanya Panduan)
 Tombol **Tanya Panduan** di `/tutorial.html` menjawab pertanyaan dari isi panduan.
