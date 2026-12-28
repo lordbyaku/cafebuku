@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.3] — 2026-12-28
+### Laporan
+- Grup **Menu** menjadi **Produk**, Rekap Menu menjadi **Rekap Produk**, karena isinya kafe dan buku.
+- Tombol **Semua / Kafe / Buku & ATK** untuk Rekap Produk, Kategori, Item Terjual, dan Item Dibatalkan (muncul bila usaha punya kafe dan toko buku). Saat Buku & ATK dipilih, tab dan kolom khusus kafe disembunyikan. Excel mengikuti pilihan.
+- Item Terjual & Item Dibatalkan: buku memakai kategori dari Katalog Buku (sebelumnya "Lainnya"), filter kategori berisi kategori kafe dan buku, Item Dibatalkan punya kolom Kategori.
+- Perbaikan: jawaban server yang terlambat tidak lagi menimpa tampilan saat filter/tab diganti cepat; Item Terjual kembali ke halaman 1 saat periode, outlet, atau tab diganti.
+
 ## [1.5.2] — 2026-12-28
 ### Laporan
 - Rekap Menu & Kategori: **filter kategori** (Semua kafe, Semua buku & ATK, atau satu kategori) dan **klik judul kolom untuk mengurutkan**. Total, chart, persentase, dan Excel mengikuti saringan.

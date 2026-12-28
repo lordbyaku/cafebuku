@@ -283,20 +283,21 @@
                 {
                     title: 'Membaca laporan', html: `
                     ${where('Back Office → Laporan')}
-                    <p>Laporan dikelompokkan menjadi 4 grup: <b>Penjualan</b>, <b>Menu</b>, <b>Kasir & Kas</b>, dan <b>Kontrol</b>. Pilih grup, lalu pilih tab di bawahnya.</p>
+                    <p>Laporan dikelompokkan menjadi 4 grup: <b>Penjualan</b>, <b>Produk</b>, <b>Kasir & Kas</b>, dan <b>Kontrol</b>. Pilih grup, lalu pilih tab di bawahnya.</p>
+                    <p>Di grup <b>Produk</b> ada tombol <b>Semua / Kafe / Buku &amp; ATK</b>. Saat Buku &amp; ATK dipilih, tab yang hanya untuk kafe (Modifier & Varian, Menu Tidak Terjual, HPP & Margin) disembunyikan. Detail per penerbit, pengarang, supplier, dan stok lambat ada di menu <b>Laporan Buku</b>.</p>
                     ${table(['Grup → Tab', 'Isi', 'Dipakai untuk'], [
                         ['Penjualan → Harian', 'Transaksi, tamu, kotor, diskon, bersih, service, pajak, pembulatan, total, komisi, HPP, refund per tanggal + grafik', 'Rekap harian'],
                         ['Penjualan → Bulanan', 'Ringkasan 12 bulan dalam setahun (termasuk pajak per bulan), rata-rata per transaksi, dibandingkan tahun lalu (% pertumbuhan), plus rincian per outlet', 'Rekap bulanan & tahunan'],
                         ['Penjualan → Perbandingan', 'Bulan × outlet berdampingan + tahun lalu, grafik garis; ukuran bisa total, bersih, transaksi, tamu, atau rata-rata/trx', 'Membandingkan cabang'],
                         ['Penjualan → Pembayaran & Channel', 'Nominal & porsi per metode bayar; channel + komisi + neto', 'Rekonsiliasi QRIS/EDC & ojol'],
                         ['Penjualan → Pajak & Service', 'DPP, service, PBJT per hari atau per bulan', 'Lapor pajak daerah'],
-                        ['Menu → Rekap Menu', 'Qty terjual, penjualan, HPP, margin per menu dan judul buku. <b>Klik judul kolom</b> untuk mengurutkan; pilih <b>Kategori</b> untuk menyaring (Semua kafe, Semua buku &amp; ATK, atau satu kategori). Total dan Excel mengikuti saringan', 'Menu & buku terlaris'],
-                        ['Menu → Kategori', 'Jumlah menu/judul, produk terjual (%), penjualan (%), HPP, margin per kategori + grafik. Bisa diurutkan dan disaring; persentase dihitung dari kategori yang tampil', 'Kontribusi kategori'],
-                        ['Menu → Item Terjual', 'Setiap item per order: waktu pesan, selesai dapur, <b>durasi</b>, terlambat/tidak, channel, varian, catatan, harga, qty, diskon', 'Detail penjualan & kecepatan dapur'],
-                        ['Menu → Item Dibatalkan', 'Item void & order batal: alasan, siapa, sudah ke dapur atau belum', 'Anti-fraud & bahan terbuang'],
-                        ['Menu → Modifier & Varian', 'Topping/level/ukuran yang dipilih + pendapatan tambahan', 'Upselling & stok topping'],
-                        ['Menu → Menu Tidak Terjual', 'Menu aktif yang tidak laku + kapan terakhir terjual', 'Merampingkan menu'],
-                        ['Menu → HPP & Margin', 'Biaya resep vs harga jual', 'Menetapkan harga'],
+                        ['Produk → Rekap Produk', 'Qty terjual, penjualan, HPP, margin per menu dan judul buku. <b>Klik judul kolom</b> untuk mengurutkan; pilih <b>Kategori</b> untuk menampilkan satu kategori saja. Total dan Excel mengikuti saringan', 'Menu & buku terlaris'],
+                        ['Produk → Kategori', 'Jumlah produk, produk terjual (%), penjualan (%), HPP, margin per kategori + grafik. Bisa diurutkan dan disaring; persentase dihitung dari kategori yang tampil', 'Kontribusi kategori'],
+                        ['Produk → Item Terjual', 'Setiap item per order: waktu pesan, selesai dapur, <b>durasi</b>, terlambat/tidak, channel, varian, catatan, harga, qty, diskon', 'Detail penjualan & kecepatan dapur'],
+                        ['Produk → Item Dibatalkan', 'Item void & order batal: alasan, siapa, sudah ke dapur atau belum', 'Anti-fraud & bahan terbuang'],
+                        ['Produk → Modifier & Varian', 'Topping/level/ukuran yang dipilih + pendapatan tambahan', 'Upselling & stok topping'],
+                        ['Produk → Menu Tidak Terjual', 'Menu aktif yang tidak laku + kapan terakhir terjual', 'Merampingkan menu'],
+                        ['Produk → HPP & Margin', 'Biaya resep vs harga jual', 'Menetapkan harga'],
                         ['Kasir & Kas → Kasir', 'Transaksi, total, diskon, void, batal, refund per staff', 'Evaluasi & anti-fraud'],
                         ['Kasir & Kas → Shift', 'Modal, penjualan, kas seharusnya vs aktual, selisih', 'Kontrol uang tunai'],
                         ['Kasir & Kas → Tutup Hari', 'Z-report per outlet per hari', 'Arsip penutupan'],
@@ -306,11 +307,11 @@
                 },
                 {
                     title: 'Item terjual & waktu dapur (terlambat)', html: `
-                    ${where('Back Office → Laporan → Menu → Item Terjual')}
+                    ${where('Back Office → Laporan → Produk → Item Terjual')}
                     <ul><li>Satu baris = satu item dalam satu order. Kolom <b>Durasi</b> = sejak pesanan masuk dapur sampai ditandai selesai di Layar Dapur (KDS).</li>
                     <li>Baris <b>kuning / merah "terlambat"</b> = durasi melewati target stasiun dapur. Ringkasan di atas: rata-rata waktu dapur & berapa persen terlambat.</li>
-                    <li>Filter: cari menu/no. order, <b>kategori</b>, <b>menu</b>, <b>channel/harga</b>, dan status (hanya terjual atau semua termasuk batal & belum bayar).</li>
-                    <li>Rentang maksimal <b>31 hari</b> per tampilan (detailnya sangat banyak). Untuk rekap lebih panjang gunakan Rekap Menu atau Bulanan.</li>
+                    <li>Filter: cari produk/no. order, <b>bagian</b> (Kafe atau Buku &amp; ATK), <b>kategori</b>, <b>menu</b>, <b>channel/harga</b>, dan status (hanya terjual atau semua termasuk batal & belum bayar).</li>
+                    <li>Rentang maksimal <b>31 hari</b> per tampilan (detailnya sangat banyak). Untuk rekap lebih panjang gunakan Rekap Produk atau Bulanan.</li>
                     <li>Durasi hanya terisi bila outlet memakai Layar Dapur (KDS); tanpa KDS kolom durasi berisi "-".</li></ul>
                     ${where('Atur target: Back Office → Pengaturan → Target waktu dapur per stasiun (menit)')}
                     ${tip('Contoh: target Minuman 5 menit, Dapur 15 menit. Cek tab ini setelah jam ramai untuk melihat stasiun mana yang sering terlambat.')}`
@@ -351,8 +352,8 @@
                 { q: 'Di mana melihat selisih uang laci per kasir?', o: ['Laporan → Shift', 'Menu & Harga', 'Perangkat'], a: 0, e: 'Laporan Shift menampilkan kas seharusnya, kas aktual, dan selisih.' },
                 { q: 'Ikon wifi kecil di samping nomor order berarti…', o: ['Order dibayar via QRIS', 'Order dibuat saat tablet offline', 'Order dari GoFood'], a: 1, e: 'Transaksi offline disinkronkan belakangan dan ditandai ikon tersebut.' },
                 { q: 'Laporan untuk pelaporan pajak daerah adalah…', o: ['Pajak & Service', 'Menu', 'Audit'], a: 0, e: 'Tab Pajak & Service berisi DPP, service, dan PBJT per hari atau per bulan.' },
-                { q: 'Di mana melihat item yang terlambat keluar dari dapur?', o: ['Laporan → Menu → Item Terjual', 'Laporan → Shift', 'Pengaturan → Printer'], a: 0, e: 'Item Terjual menampilkan durasi dapur dan menandai item yang melewati target stasiun.' },
-                { q: 'Untuk membandingkan penjualan antar cabang per bulan, gunakan…', o: ['Penjualan → Perbandingan', 'Menu → Kategori', 'Kontrol → Audit'], a: 0, e: 'Perbandingan menampilkan bulan × outlet berdampingan plus tahun lalu.' }
+                { q: 'Di mana melihat item yang terlambat keluar dari dapur?', o: ['Laporan → Produk → Item Terjual', 'Laporan → Shift', 'Pengaturan → Printer'], a: 0, e: 'Item Terjual menampilkan durasi dapur dan menandai item yang melewati target stasiun.' },
+                { q: 'Untuk membandingkan penjualan antar cabang per bulan, gunakan…', o: ['Penjualan → Perbandingan', 'Produk → Kategori', 'Kontrol → Audit'], a: 0, e: 'Perbandingan menampilkan bulan × outlet berdampingan plus tahun lalu.' }
             ]
         },
 
@@ -1034,7 +1035,7 @@
                 },
                 {
                     title: 'HPP & margin', html: `
-                    ${where('Back Office → Laporan → HPP & Margin')}
+                    ${where('Back Office → Laporan → Produk → HPP & Margin')}
                     <p>HPP per menu = jumlah (takaran bahan × harga rata-rata bahan). Margin di bawah 50% ditandai merah sebagai sinyal untuk meninjau harga atau resep.</p>`
                 }
             ],
@@ -1072,7 +1073,7 @@
                     <li>Struk menampilkan paket satu baris dengan isinya di bawah.</li>
                     <li>Paket otomatis <b>HABIS</b> bila salah satu isi tetap habis; pilihan yang habis disembunyikan. Isi yang dinonaktifkan membuat paket tidak tampil (ada peringatan merah di kartu paket).</li>
                     <li>Stok berkurang sesuai <b>resep tiap isi</b> (bila Inventori aktif). Inventori nonaktif: paket tetap bisa dijual seperti biasa.</li>
-                    <li>Laporan → Rekap Menu: paket tercatat di kategori <b>Paket Promo</b>; menu isinya punya kolom <b>Lewat Paket Promo</b> (porsi yang terjual sebagai isi paket). HPP paket = HPP isi tetap + pilihan termurah.</li></ul>
+                    <li>Laporan → Rekap Produk: paket tercatat di kategori <b>Paket Promo</b>; menu isinya punya kolom <b>Lewat Paket Promo</b> (porsi yang terjual sebagai isi paket). HPP paket = HPP isi tetap + pilihan termurah.</li></ul>
                     ${tip('Varian menu isi (mis. level pedas) tidak ditanyakan di paket. Gunakan catatan item, atau jadikan pilihan paket (mis. "Burger Pedas" dan "Burger Original" sebagai menu terpisah).')}
                     ${warn('Diskon/promo order tetap bisa dipakai bersama paket. Hindari promo otomatis yang membuat harga paket terlalu murah.')}`
                 },
@@ -1180,12 +1181,12 @@
         ['Export laporan ke Excel', 'Buka laporan atau Transaksi → atur outlet, periode, dan filter → klik Export Excel. Berkas .xlsx berisi judul, periode, header berwarna, angka berformat Rupiah, dan baris TOTAL otomatis. Semua baris sesuai filter ikut terunduh.'],
         ['Mencari transaksi QRIS/EDC saja', 'Back Office → Transaksi → pilih "Semua pembayaran" → QRIS (atau metode lain). Cocok untuk mencocokkan dengan mutasi bank. Export Excel ikut terfilter.'],
         ['Melihat penjualan per bulan / setahun', 'Laporan → Penjualan → Bulanan, pilih Tahun. Ada perbandingan dengan tahun lalu dan rincian per outlet. Untuk membandingkan cabang: tab Perbandingan.'],
-        ['Penjualan per kategori (persentase)', 'Laporan → Menu → Kategori: jumlah menu, produk terjual (%), penjualan (%), HPP, dan margin per kategori.'],
-        ['Mengetahui pesanan dapur yang lambat', 'Laporan → Menu → Item Terjual: kolom Durasi & tanda Terlambat (butuh Layar Dapur/KDS). Atur target di Pengaturan → Target waktu dapur per stasiun.'],
-        ['Laporan item yang dibatalkan/void', 'Laporan → Menu → Item Dibatalkan: menu, qty, nilai, alasan, siapa yang menyetujui, dan apakah sudah dikirim ke dapur.'],
-        ['Menu yang tidak laku', 'Laporan → Menu → Menu Tidak Terjual: daftar menu aktif yang tidak terjual pada periode & outlet terpilih beserta tanggal terakhir terjual.'],
-        ['Topping / varian paling laris', 'Laporan → Menu → Modifier & Varian: berapa kali tiap pilihan dipilih dan pendapatan tambahannya.'],
-        ['Laporan Item Terjual "maksimal 31 hari"', 'Detail per item sangat banyak, jadi dibatasi 31 hari per tampilan/ekspor. Persempit periode (tombol ◀ ▶ menggeser per bulan) atau gunakan Rekap Menu/Bulanan untuk periode panjang.'],
+        ['Penjualan per kategori (persentase)', 'Laporan → Produk → Kategori: jumlah produk, produk terjual (%), penjualan (%), HPP, dan margin per kategori.'],
+        ['Mengetahui pesanan dapur yang lambat', 'Laporan → Produk → Item Terjual: kolom Durasi & tanda Terlambat (butuh Layar Dapur/KDS). Atur target di Pengaturan → Target waktu dapur per stasiun.'],
+        ['Laporan item yang dibatalkan/void', 'Laporan → Produk → Item Dibatalkan: menu, qty, nilai, alasan, siapa yang menyetujui, dan apakah sudah dikirim ke dapur.'],
+        ['Menu yang tidak laku', 'Laporan → Produk → Menu Tidak Terjual: daftar menu aktif yang tidak terjual pada periode & outlet terpilih beserta tanggal terakhir terjual.'],
+        ['Topping / varian paling laris', 'Laporan → Produk → Modifier & Varian: berapa kali tiap pilihan dipilih dan pendapatan tambahannya.'],
+        ['Laporan Item Terjual "maksimal 31 hari"', 'Detail per item sangat banyak, jadi dibatasi 31 hari per tampilan/ekspor. Persempit periode (tombol ◀ ▶ menggeser per bulan) atau gunakan Rekap Produk/Bulanan untuk periode panjang.'],
         ['Pesan "Terlalu banyak permintaan"', 'Perlindungan server terhadap lonjakan permintaan dari satu jaringan. Tunggu ±10 detik lalu coba lagi.'],
         ['Semua halaman tiba-tiba error / "Coba lagi" terus (Back Office & tablet)', 'Kemungkinan kuota harian Cloudflare paket gratis habis (Superadmin → Sistem menampilkan error "Exceeded allowed rows read"). Data tetap aman; aplikasi pulih sendiri pukul 07.00 WIB saat kuota reset. Tablet tetap bisa berjualan offline dan menyinkronkan transaksi setelah pulih. Untuk pemakaian harian dengan katalog besar, gunakan Cloudflare Workers Paid (US$5/bulan).'],
         ['Pesan mandiri / QR meja tidak bisa dibuka tamu', 'Cek: fitur Pesan mandiri aktif (paket Pro, diatur admin ReLa), fitur Meja aktif, outlet mengaktifkan "Terima pesanan dari QR meja" (Pengaturan outlet), dan QR belum diganti kodenya. QR lama setelah Ganti kode memang tidak berlaku — cetak ulang.'],

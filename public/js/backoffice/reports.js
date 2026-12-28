@@ -1,7 +1,8 @@
-// Laporan (dikelompokkan): Penjualan (harian, bulanan, perbandingan, pembayaran, pajak) · Menu (rekap, kategori,
+// Laporan (dikelompokkan): Penjualan (harian, bulanan, perbandingan, pembayaran, pajak) · Produk kafe & buku (rekap, kategori,
 // item terjual + waktu dapur, item dibatalkan, modifier, menu tidak terjual, HPP) · Kasir & Kas · Kontrol (audit).
 // Setiap kolom punya tipe → tampilan & ekspor Excel memakai definisi yang sama.
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const STALE = new Error('Digantikan permintaan yang lebih baru');
 const LINE_STATUS = { paid: 'Terjual', open: 'Belum dibayar', void: 'Item dibatalkan', order_void: 'Order dibatalkan', refunded: 'Refund' };
 
 BO.page('reports', {
@@ -10,22 +11,41 @@ BO.page('reports', {
     chart: null,
     GROUPS: [
         ['sales', 'Penjualan', 'fa-chart-column', [['daily', 'Harian'], ['monthly', 'Bulanan'], ['compare', 'Perbandingan'], ['payments', 'Pembayaran & Channel'], ['tax', 'Pajak & Service']]],
-        ['menu', 'Menu', 'fa-utensils', [['items', 'Rekap Menu'], ['categories', 'Kategori'], ['lines', 'Item Terjual'], ['voids', 'Item Dibatalkan'], ['modifiers', 'Modifier & Varian'], ['unsold', 'Menu Tidak Terjual'], ['hpp', 'HPP & Margin']]],
+        ['menu', 'Produk', 'fa-box-open', [['items', 'Rekap Produk'], ['categories', 'Kategori'], ['lines', 'Item Terjual'], ['voids', 'Item Dibatalkan'], ['modifiers', 'Modifier & Varian'], ['unsold', 'Menu Tidak Terjual'], ['hpp', 'HPP & Margin']]],
         ['cash', 'Kasir & Kas', 'fa-cash-register', [['staff', 'Kasir'], ['shifts', 'Shift'], ['days', 'Tutup Hari']]],
         ['control', 'Kontrol', 'fa-shield-halved', [['audit', 'Audit']]]
     ],
+    // Bagian produk: '' = semua, 'cafe', 'book' (buku & ATK). Tab khusus kafe disembunyikan saat 'book'.
+    DEPTS: [['', 'Semua'], ['cafe', 'Kafe'], ['book', 'Buku & ATK']],
+    CAFE_TABS: ['modifiers', 'unsold', 'hpp'],
+    dept: '',
+    has(d) { return BO.outlets.some(o => d === 'book' ? o.has_books : o.has_cafe); },
+    deptText() { return this.dept ? this.DEPTS.find(x => x[0] === this.dept)[1] : ''; },
+    tabsOf(g) { return g[0] === 'menu' && (this.dept === 'book' || !this.has('cafe')) ? g[3].filter(t => !this.CAFE_TABS.includes(t[0])) : g[3]; },
     groupOf(tab) { return this.GROUPS.find(g => g[3].some(t => t[0] === tab)) || this.GROUPS[0]; },
     tabLabel(tab) { return (this.groupOf(tab)[3].find(t => t[0] === tab) || [])[1] || tab; },
 
     async render(view) {
         if (!this.GROUPS.some(g => g[3].some(t => t[0] === this.tab))) this.tab = 'daily';
-        BO.filters({ outlet: 'multi', date: true, onChange: () => this.load() });
+        if (!(this.has('cafe') && this.has('book'))) this.dept = '';
+        if (!this.tabsOf(this.groupOf(this.tab)).some(t => t[0] === this.tab)) this.tab = 'items';
+        BO.filters({ outlet: 'multi', date: true, onChange: () => { if (this.lf) this.lf.page = 1; this.load(); } });
         view.innerHTML = `<div class="flex flex-wrap items-center gap-2 mb-2"><div id="r-groups"></div><button id="r-export" class="btn-outline ml-auto"><i class="fas fa-file-excel text-emerald-600"></i>Export Excel</button></div>
-            <div id="r-tabs" class="mb-4"></div><div id="r-body"></div>`;
+            <div id="r-dept"></div><div id="r-tabs" class="mb-4"></div><div id="r-body"></div>`;
         const drawTabs = () => {
             const g = this.groupOf(this.tab);
             $('#r-groups').innerHTML = this.GROUPS.map(x => `<button data-g="${x[0]}" class="px-3 py-2 rounded-xl text-sm font-semibold mr-1 ${x[0] === g[0] ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'}"><i class="fas ${x[2]} mr-1.5"></i>${x[1]}</button>`).join('');
-            BO.tabs($('#r-tabs'), g[3], this.tab, t => { this.tab = t; drawTabs(); this.load(); });
+            const both = g[0] === 'menu' && this.has('cafe') && this.has('book');
+            $('#r-dept').innerHTML = both ? `<div class="flex flex-wrap gap-2 mb-2" role="group" aria-label="Bagian">${this.DEPTS.map(([k, l]) => `<button type="button" data-dept="${k}" aria-pressed="${this.dept === k}" class="px-3 py-1.5 rounded-full text-sm font-semibold border ${this.dept === k ? 'bg-brand-50 border-brand-500 text-brand-700' : 'bg-white border-stone-200 text-stone-600 hover:bg-stone-50'}">${esc(l)}</button>`).join('')}</div>` : '';
+            $$('#r-dept [data-dept]').forEach(b => b.onclick = () => {
+                if (this.dept === b.dataset.dept) return;
+                this.dept = b.dataset.dept;
+                if (this.dept && this.catFilter && !this.catFilter.startsWith(this.dept + '|')) this.catFilter = '';
+                if (this.lf) Object.assign(this.lf, { page: 1, category: this.dept && !this.lf.category.startsWith(this.dept + ':') ? '' : this.lf.category, menu: this.dept === 'book' ? '' : this.lf.menu });
+                if (!this.tabsOf(g).some(t => t[0] === this.tab)) this.tab = 'items';
+                drawTabs(); this.load(true);
+            });
+            BO.tabs($('#r-tabs'), this.tabsOf(g), this.tab, t => { this.tab = t; if (this.lf) this.lf.page = 1; drawTabs(); this.load(); });
             $$('#r-groups [data-g]').forEach(b => b.onclick = () => { const ng = this.GROUPS.find(x => x[0] === b.dataset.g); this.tab = ng[3][0][0]; drawTabs(); this.load(); });
         };
         drawTabs();
@@ -55,21 +75,20 @@ BO.page('reports', {
         }
     },
     isNum: c => ['money', 'int', 'num', 'pct', 'min'].includes(c.type),
-    // Urutkan & filter kategori (Rekap Menu, Kategori). Pilihan tetap dipakai saat periode/outlet diganti.
+    // Urutkan & filter kategori (Rekap Produk, Kategori). Pilihan tetap dipakai saat periode/outlet diganti.
     sorts: {}, catFilter: '',
     catKey: r => r.dept + '|' + r.category,
-    catMatch(r) { return !this.catFilter || this.catFilter === r.dept || this.catFilter === this.catKey(r); },
-    catText() { const [d, c] = this.catFilter.split('|'); return c || { cafe: 'Semua kafe', book: 'Semua buku & ATK' }[d] || ''; },
+    catMatch(r) { return (!this.dept || r.dept === this.dept) && (!this.catFilter || this.catFilter === this.catKey(r)); },
+    catMeta() { return [...(this.dept ? ['Bagian: ' + this.deptText()] : []), ...(this.catFilter ? ['Filter kategori: ' + this.catFilter.split('|')[1]] : [])]; },
     catSelect(categories) {
         const f = this.catFilter, opt = (v, l) => `<option value="${esc(v)}" ${f === v ? 'selected' : ''}>${esc(l)}</option>`;
         const keys = new Set(categories.map(this.catKey));
-        const list = f.includes('|') && !keys.has(f) ? [...categories, { dept: f.split('|')[0], category: f.split('|')[1] }] : categories;
-        const both = ['cafe', 'book'].every(d => list.some(c => c.dept === d)) || ['cafe', 'book'].includes(f);
-        const group = (d, label, all) => {
+        const list = (f && !keys.has(f) ? [...categories, { dept: f.split('|')[0], category: f.split('|')[1] }] : categories).filter(c => !this.dept || c.dept === this.dept);
+        const group = (d, label) => {
             const l = list.filter(c => c.dept === d).sort((a, b) => a.category.localeCompare(b.category, 'id'));
-            return l.length || f === d ? `<optgroup label="${label}">${both ? opt(d, all) : ''}${l.map(c => opt(this.catKey(c), c.category)).join('')}</optgroup>` : '';
+            return l.length ? `<optgroup label="${label}">${l.map(c => opt(this.catKey(c), c.category)).join('')}</optgroup>` : '';
         };
-        return `<div class="flex flex-wrap items-center gap-2 mb-3 text-sm"><label for="r-cat" class="text-stone-500">Kategori</label><select id="r-cat" class="input !w-auto !py-2 max-w-full"><option value="">Semua kategori</option>${group('cafe', 'Kafe', 'Semua kafe')}${group('book', 'Toko buku', 'Semua buku & ATK')}</select></div>`;
+        return `<div class="flex flex-wrap items-center gap-2 mb-3 text-sm"><label for="r-cat" class="text-stone-500">Kategori</label><select id="r-cat" class="input !w-auto !py-2 max-w-full"><option value="">Semua kategori</option>${group('cafe', 'Kafe')}${group('book', 'Buku &amp; ATK')}</select></div>`;
     },
     colVal: (c, r) => c.x ? c.x(r) : r[c.key],
     sortRows(cols, rows, st) {
@@ -115,12 +134,26 @@ BO.page('reports', {
             sheets: sheets.map(s => ({ ...s, cols: s.cols.filter(c => !c.uiOnly).map(c => ({ ...c, x: c.xx || c.x })) }))
         });
     },
-    async load() {
-        const body = $('#r-body');
+    seq: 0,
+    /** Ambil data laporan. Bila pengguna sudah berpindah tab/filter, jawaban lama dibuang supaya tidak menimpa tampilan baru. */
+    async get(path) {
+        const n = this.seq, d = await API.get(path);
+        if (n !== this.seq) throw STALE;
+        return d;
+    },
+    /** Rekap produk; dipakai ulang saat hanya bagian/kategori yang diganti (hemat pembacaan server). */
+    async itemsReport() {
+        const qs = BO.qs();
+        if (!this.itemsData || this.itemsQs !== qs) { this.itemsData = await this.get('/t/reports/items?' + qs); this.itemsQs = qs; }
+        return this.itemsData;
+    },
+    async load(keepItems) {
+        const n = ++this.seq, body = $('#r-body');
+        if (keepItems !== true) this.itemsData = null;
         body.innerHTML = '<div class="py-16 text-center text-stone-400"><i class="fas fa-spinner fa-spin text-2xl"></i></div>';
         if (this.chart) { this.chart.destroy(); this.chart = null; }
         this.export = null;
-        try { await this['load_' + this.tab](body); } catch (e) { body.innerHTML = `<div class="card p-6 text-red-600">${esc(e.message)}</div>`; }
+        try { await this['load_' + this.tab](body); } catch (e) { if (n === this.seq) body.innerHTML = `<div class="card p-6 text-red-600">${esc(e.message)}</div>`; }
     },
     kpis(list) { return `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">${list.map(([l, v, sub, tone]) => `<div class="card p-4"><div class="text-xs text-stone-500">${l}</div><div class="text-xl font-extrabold ${tone || ''}">${v}</div>${sub ? `<div class="text-xs text-stone-400">${sub}</div>` : ''}</div>`).join('')}</div>`; },
     salesCols() {
@@ -140,7 +173,7 @@ BO.page('reports', {
 
     // ---------------------------------------------------------------- PENJUALAN
     async load_daily(body) {
-        const d = await API.get('/t/reports/daily?' + BO.qs());
+        const d = await this.get('/t/reports/daily?' + BO.qs());
         const cols = [{ label: 'Tanggal', key: 'business_date', type: 'date' }, ...this.salesCols()];
         body.innerHTML = `${BOChart.card('daily', 'Chart penjualan harian', 'r-chart', { height: 'h-56' })}` + this.table(cols, d.items);
         const draw = () => { if (this.chart) this.chart.destroy(); this.chart = BOChart.make($('#r-chart'), { kind: BOChart.kind('daily'), labels: d.items.map(r => fmtDay(r.business_date)), series: [{ label: 'Total', data: d.items.map(r => r.total), color: '#f97316' }, { label: 'Bersih', data: d.items.map(r => r.net), color: '#fdba74' }] }); };
@@ -150,7 +183,7 @@ BO.page('reports', {
 
     async monthlyData() {
         this.year ||= Number(BO.businessToday().slice(0, 4));
-        return API.get(`/t/reports/monthly?year=${this.year}&` + BO.qs());
+        return this.get(`/t/reports/monthly?year=${this.year}&` + BO.qs());
     },
     /** Gabungkan baris per bulan (semua outlet terpilih) */
     byMonth(rows, year) {
@@ -214,7 +247,7 @@ BO.page('reports', {
     },
 
     async load_payments(body) {
-        const d = await API.get('/t/reports/summary?' + BO.qs());
+        const d = await this.get('/t/reports/summary?' + BO.qs());
         const totalPay = d.payments.reduce((s, x) => s + x.amount, 0) || 1;
         const payCols = [{ label: 'Metode', key: 'name' }, { label: 'Jumlah transaksi', key: 'count', type: 'int', sum: true }, { label: 'Nominal', key: 'amount', type: 'money', sum: true }, { label: 'Porsi', type: 'pct', x: r => Math.round(r.amount / totalPay * 1000) / 10 }];
         const chCols = [
@@ -235,7 +268,7 @@ BO.page('reports', {
             cols = [{ label: 'Bulan', key: 'month', type: 'month' }];
             extra = [`Tahun: ${d.year}`];
         } else {
-            rows = (await API.get('/t/reports/daily?' + BO.qs())).items;
+            rows = (await this.get('/t/reports/daily?' + BO.qs())).items;
             cols = [{ label: 'Tanggal', key: 'business_date', type: 'date' }];
         }
         cols.push({ label: 'Transaksi', key: 'trx', type: 'int', sum: true }, { label: 'Penjualan bersih (DPP)', key: 'net', type: 'money', sum: true },
@@ -250,40 +283,41 @@ BO.page('reports', {
 
     // ---------------------------------------------------------------- MENU
     async load_items(body) {
-        const d = await API.get('/t/reports/items?' + BO.qs());
+        const d = await this.itemsReport();
+        const promo = this.dept !== 'book' && d.items.some(r => r.bundle_qty);
         const cols = [
-            { label: 'Menu', key: 'name' }, { label: 'Kategori', key: 'category' }, { label: 'Terjual', key: 'qty', type: 'int', sum: true },
-            ...(d.items.some(r => r.bundle_qty) ? [{ label: 'Lewat Paket Promo', key: 'bundle_qty', type: 'int', sum: true }] : []),
+            { label: 'Produk', key: 'name' }, { label: 'Kategori', key: 'category' }, { label: 'Terjual', key: 'qty', type: 'int', sum: true },
+            ...(promo ? [{ label: 'Lewat Paket Promo', key: 'bundle_qty', type: 'int', sum: true }] : []),
             { label: 'Penjualan', key: 'gross', type: 'money', sum: true }, { label: 'HPP', key: 'cost', type: 'money', sum: true },
             { label: 'Margin', key: 'margin', type: 'money', sum: true }, { label: 'Margin %', type: 'pct', x: r => r.gross ? Math.round(r.margin / r.gross * 1000) / 10 : null }
         ];
-        body.innerHTML = (d.items.some(r => r.bundle_qty) ? '<p class="text-sm text-stone-500 mb-3"><i class="fas fa-circle-info mr-1"></i><b>Lewat Paket Promo</b> = porsi menu yang terjual sebagai isi paket (penjualan & HPP-nya tercatat di baris paket). Total produksi dapur = Terjual + Lewat Paket Promo.</p>' : '') + this.catSelect(d.categories) + '<div id="r-table"></div>';
+        body.innerHTML = (promo ? '<p class="text-sm text-stone-500 mb-3"><i class="fas fa-circle-info mr-1"></i><b>Lewat Paket Promo</b> = porsi menu yang terjual sebagai isi paket (penjualan & HPP-nya tercatat di baris paket). Total produksi dapur = Terjual + Lewat Paket Promo.</p>' : '') + this.catSelect(d.categories) + '<div id="r-table"></div>';
         const draw = () => this.sortTable($('#r-table'), 'items', cols, d.items.filter(r => this.catMatch(r)), { label: 'Penjualan', dir: -1 });
         $('#r-cat').onchange = e => { this.catFilter = e.target.value; draw(); };
         draw();
-        this.export = () => this.xlsx('rekap-menu', [{ name: 'Rekap Menu', cols, rows: this.sortRows(cols, d.items.filter(r => this.catMatch(r)), this.sorts.items), freezeCols: 1 }], [...(this.catFilter ? ['Filter kategori: ' + this.catText()] : []), this.sortNote('items')]);
+        this.export = () => this.xlsx('rekap-produk', [{ name: 'Rekap Produk', cols, rows: this.sortRows(cols, d.items.filter(r => this.catMatch(r)), this.sorts.items), freezeCols: 1 }], [...this.catMeta(), this.sortNote('items')]);
     },
 
     async load_categories(body) {
-        const d = await API.get('/t/reports/items?' + BO.qs());
+        const d = await this.itemsReport();
         const list = d.categories.filter(c => this.catMatch(c));
         const tq = list.reduce((s, c) => s + c.qty, 0) || 1, tg = list.reduce((s, c) => s + c.gross, 0) || 1;
         const counts = {};
         for (const i of d.items) counts[this.catKey(i)] = (counts[this.catKey(i)] || 0) + 1;
         const rows = list.map(c => ({ ...c, menus: counts[this.catKey(c)] || 0, qty_pct: Math.round(c.qty / tq * 10000) / 100, gross_pct: Math.round(c.gross / tg * 10000) / 100, margin: c.gross - c.cost, margin_pct: c.gross && c.cost ? Math.round((c.gross - c.cost) / c.gross * 1000) / 10 : null }));
         const cols = [
-            { label: 'Kategori', key: 'category' }, { label: 'Jumlah menu/judul', key: 'menus', type: 'int', sum: true }, { label: 'Produk terjual', key: 'qty', type: 'int', sum: true }, { label: 'Produk (%)', key: 'qty_pct', type: 'pct', sum: true },
+            { label: 'Kategori', key: 'category' }, { label: 'Jumlah produk', key: 'menus', type: 'int', sum: true }, { label: 'Produk terjual', key: 'qty', type: 'int', sum: true }, { label: 'Produk (%)', key: 'qty_pct', type: 'pct', sum: true },
             { label: 'Penjualan', key: 'gross', type: 'money', sum: true }, { label: 'Penjualan (%)', key: 'gross_pct', type: 'pct', sum: true },
             { label: 'HPP', key: 'cost', type: 'money', sum: true }, { label: 'Margin', key: 'margin', type: 'money', sum: true }, { label: 'Margin %', key: 'margin_pct', type: 'pct' }
         ];
         body.innerHTML = this.catSelect(d.categories) + this.kpis([['Jumlah kategori', rows.length], ['Total penjualan kategori', rp(tg === 1 && !list.length ? 0 : tg)], ['Produk terjual', (tq === 1 && !list.length ? 0 : tq).toLocaleString('id-ID')], ['Total HPP', rp(rows.reduce((s, c) => s + c.cost, 0))]]) +
             BOChart.card('category', 'Chart kategori', 'r-chart', { height: 'h-72', kinds: false }) + '<div id="r-table"></div>';
         this.sortTable($('#r-table'), 'categories', cols, rows, { label: 'Penjualan', dir: -1 });
-        $('#r-cat').onchange = e => { this.catFilter = e.target.value; this.load(); };
+        $('#r-cat').onchange = e => { this.catFilter = e.target.value; this.load(true); };
         const palette = ['#f97316', '#0ea5e9', '#22c55e', '#a855f7', '#e11d48', '#eab308', '#14b8a6', '#64748b', '#f43f5e', '#84cc16'];
         const draw = () => { if (this.chart) this.chart.destroy(); this.chart = new Chart($('#r-chart'), { type: 'doughnut', data: { labels: rows.map(r => r.category), datasets: [{ data: rows.map(r => r.gross), backgroundColor: rows.map((_, i) => palette[i % palette.length]) }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => ` ${c.label}: ${rp(c.raw)}` } } } } }); };
         BOChart.mount('category', {}, draw);
-        this.export = () => this.xlsx('penjualan-kategori', [{ name: 'Kategori', cols, rows: this.sortRows(cols, rows, this.sorts.categories) }], [...(this.catFilter ? ['Filter kategori: ' + this.catText()] : []), this.sortNote('categories')]);
+        this.export = () => this.xlsx('penjualan-kategori', [{ name: 'Kategori', cols, rows: this.sortRows(cols, rows, this.sorts.categories) }], [...this.catMeta(), this.sortNote('categories')]);
     },
 
     /** Daftar item per baris (Item Terjual & Item Dibatalkan) */
@@ -291,55 +325,62 @@ BO.page('reports', {
         this.lf ||= { category: '', menu: '', channel: '', status: 'sold', q: '', page: 1 };
         const f = this.lf;
         if (mode === 'void') f.status = 'void'; else if (f.status === 'void') f.status = 'sold';
-        if (!this.menuList) this.menuList = (await API.get('/t/menus')).items;
-        const qs = extra => BO.qs({ ...(f.category ? { category: f.category } : {}), ...(f.menu ? { menu: f.menu } : {}), ...(f.channel ? { channel: f.channel } : {}), status: f.status, ...(f.q ? { q: f.q } : {}), page: f.page, ...extra });
-        const d = await API.get('/t/reports/item-lines?' + qs());
+        if (!this.menuList) this.menuList = (await this.get('/t/menus')).items;
+        const book = this.dept === 'book', cafe = this.dept === 'cafe' || !this.has('book');
+        // Kategori disimpan sebagai "cafe:3" / "book:3" karena nomornya bisa sama
+        const cats = [...(book ? [] : (BO.meta.categories || []).map(c => ({ id: 'cafe:' + c.id, name: c.name, group: 'Kafe' }))), ...(cafe ? [] : (BO.meta.product_categories || []).map(c => ({ id: 'book:' + c.id, name: c.name, group: 'Buku & ATK' })))];
+        if (f.category && !cats.some(c => c.id === f.category)) f.category = '';
+        const [catDept, catId] = f.category.split(':'), noMenu = book || catDept === 'book';
+        if (noMenu) f.menu = '';
+        const dept = this.dept || catDept || '';
+        const catOpts = g => { const l = cats.filter(c => c.group === g); return l.length ? `<optgroup label="${esc(g)}">${l.map(c => `<option value="${c.id}" ${f.category === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>` : ''; };
+        const qs = extra => BO.qs({ ...(dept ? { dept } : {}), ...(catId ? { category: catId } : {}), ...(f.menu ? { menu: f.menu } : {}), ...(f.channel ? { channel: f.channel } : {}), status: f.status, ...(f.q ? { q: f.q } : {}), page: f.page, ...extra });
+        const d = await this.get('/t/reports/item-lines?' + qs());
         const s = d.summary;
         const statusHtml = r => `<span class="badge ${r.status === 'paid' ? 'bg-emerald-50 text-emerald-700' : r.status === 'void' || r.status === 'order_void' ? 'bg-red-50 text-red-600' : r.status === 'refunded' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}">${LINE_STATUS[r.status] || r.status}</span>`;
-        const cols = mode === 'void' ? [
+        const cols = (mode === 'void' ? [
             { label: 'Waktu pesan', key: 'ordered_at', type: 'datetime' }, { label: 'No. Order', key: 'order_no', cls: 'font-mono text-xs' }, { label: 'Outlet', x: r => BO.outletName(r.outlet_id) },
-            { label: 'Menu', key: 'name', cls: 'font-semibold' }, { label: 'Varian', key: 'mods' }, { label: 'Qty', key: 'qty', type: 'int', sum: true }, { label: 'Nilai', key: 'subtotal', type: 'money', sum: true },
+            { label: 'Produk', key: 'name', cls: 'font-semibold' }, { label: 'Kategori', key: 'category' }, { label: 'Varian', key: 'mods', cafe: true }, { label: 'Qty', key: 'qty', type: 'int', sum: true }, { label: 'Nilai', key: 'subtotal', type: 'money', sum: true },
             { label: 'Jenis', key: 'status', x: r => LINE_STATUS[r.status], html: statusHtml }, { label: 'Alasan', key: 'void_reason', cls: 'whitespace-normal min-w-[180px]' },
-            { label: 'Disetujui/oleh', key: 'void_by' }, { label: 'Kasir', key: 'staff' }, { label: 'Sudah ke dapur', type: 'text', x: r => r.sent_at ? 'Ya' : 'Belum' }
+            { label: 'Disetujui/oleh', key: 'void_by' }, { label: 'Kasir', key: 'staff' }, { label: 'Sudah ke dapur', type: 'text', cafe: true, x: r => r.dept === 'book' ? '' : r.sent_at ? 'Ya' : 'Belum' }
         ] : [
-            { label: 'Waktu pesan', key: 'ordered_at', type: 'datetime' }, { label: 'Selesai dapur', key: 'done_at', type: 'datetime' },
-            { label: 'Durasi', key: 'prep_min', type: 'min', html: r => r.prep_min === null ? '<span class="text-stone-300">-</span>' : `<span class="${r.late ? 'text-red-600 font-semibold' : ''}">${r.prep_min} mnt${r.late ? ' (terlambat)' : ''}</span>` },
-            { label: 'Target', key: 'target_min', type: 'int', exportOnly: true }, { label: 'Terlambat', exportOnly: true, x: r => r.prep_min === null ? '' : r.late ? 'Ya' : 'Tidak' },
+            { label: 'Waktu pesan', key: 'ordered_at', type: 'datetime' }, { label: 'Selesai dapur', key: 'done_at', type: 'datetime', cafe: true },
+            { label: 'Durasi', key: 'prep_min', type: 'min', cafe: true, html: r => r.prep_min === null ? '<span class="text-stone-300">-</span>' : `<span class="${r.late ? 'text-red-600 font-semibold' : ''}">${r.prep_min} mnt${r.late ? ' (terlambat)' : ''}</span>` },
+            { label: 'Target', key: 'target_min', type: 'int', exportOnly: true, cafe: true, x: r => r.dept === 'book' ? null : r.target_min }, { label: 'Terlambat', exportOnly: true, cafe: true, x: r => r.prep_min === null ? '' : r.late ? 'Ya' : 'Tidak' },
             { label: 'No. Order', key: 'order_no', cls: 'font-mono text-xs' }, { label: 'Outlet', x: r => BO.outletName(r.outlet_id) }, { label: 'Channel', x: r => BO.channelName(r.channel) },
-            { label: 'Menu', key: 'name', cls: 'font-semibold' }, { label: 'Kategori', key: 'category' }, { label: 'Stasiun', key: 'station', exportOnly: true }, { label: 'Varian', key: 'mods' }, { label: 'Catatan', key: 'note' },
+            { label: 'Produk', key: 'name', cls: 'font-semibold' }, { label: 'Kategori', key: 'category' }, { label: 'Stasiun', key: 'station', exportOnly: true, cafe: true }, { label: 'Varian', key: 'mods', cafe: true }, { label: 'Catatan', key: 'note' },
             { label: 'Harga', key: 'price', type: 'money' }, { label: 'Qty', key: 'qty', type: 'int', sum: true }, { label: 'Subtotal', key: 'subtotal', type: 'money', sum: true },
             { label: 'Diskon item', key: 'discount', type: 'money', sum: true }, { label: 'Total', key: 'total', type: 'money', sum: true },
             { label: 'Status', key: 'status', x: r => LINE_STATUS[r.status], html: statusHtml }, { label: 'Kasir', key: 'staff' },
             { label: 'Meja', key: 'table_name', exportOnly: true }, { label: 'Pelanggan', key: 'customer_name', exportOnly: true }
-        ];
+        ]).filter(c => !(c.cafe && book)); // kolom dapur & varian tidak berlaku untuk buku
         const pages = Math.max(1, Math.ceil(d.total_rows / d.per_page));
-        const cats = BO.meta.categories || [];
         body.innerHTML = (mode === 'void'
             ? this.kpis([['Item dibatalkan', s.lines.toLocaleString('id-ID')], ['Qty', s.qty.toLocaleString('id-ID')], ['Nilai', rp(d.items.length ? d.items.reduce((x, r) => x + r.subtotal, 0) : 0), d.total_rows > d.items.length ? 'halaman ini' : ''], ['Periode', BO.rangeLabel()]])
-            : this.kpis([['Baris item', s.lines.toLocaleString('id-ID'), `${s.qty.toLocaleString('id-ID')} porsi`], ['Penjualan (terjual)', rp(s.total)], ['Rata-rata waktu dapur', s.avg_prep === null ? '-' : s.avg_prep + ' mnt', `${s.timed} item tercatat`], ['Terlambat', s.timed ? `${s.late} (${Math.round(s.late / s.timed * 100)}%)` : '-', 'melewati target stasiun', s.late ? 'text-red-600' : '']])) +
+            : this.kpis([['Baris item', s.lines.toLocaleString('id-ID'), `${s.qty.toLocaleString('id-ID')} ${cafe ? 'porsi' : 'barang'}`], ['Penjualan (terjual)', rp(s.total)], ...(book ? [] : [['Rata-rata waktu dapur', s.avg_prep === null ? '-' : s.avg_prep + ' mnt', `${s.timed} item tercatat`], ['Terlambat', s.timed ? `${s.late} (${Math.round(s.late / s.timed * 100)}%)` : '-', 'melewati target stasiun', s.late ? 'text-red-600' : '']])])) +
             `<div class="flex flex-wrap gap-2 mb-3">
-                <div class="relative flex-1 min-w-[180px]"><i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"></i><input id="lf-q" value="${esc(f.q)}" placeholder="Cari menu / no. order…" class="input pl-9 !py-2"></div>
-                <select id="lf-cat" class="input !w-auto !py-2"><option value="">Semua kategori</option>${cats.map(c => `<option value="${c.id}" ${String(f.category) === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
-                <select id="lf-menu" class="input !w-auto !py-2 max-w-[220px]"><option value="">Semua menu</option>${this.menuList.filter(m => !f.category || String(m.category_id) === String(f.category)).map(m => `<option value="${m.id}" ${String(f.menu) === String(m.id) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+                <div class="relative flex-1 min-w-[180px]"><i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"></i><input id="lf-q" value="${esc(f.q)}" placeholder="${book ? 'Cari judul' : cafe ? 'Cari menu' : 'Cari produk'} / no. order…" class="input pl-9 !py-2"></div>
+                <select id="lf-cat" class="input !w-auto !py-2"><option value="">Semua kategori</option>${catOpts('Kafe')}${catOpts('Buku & ATK')}</select>
+                ${noMenu ? '' : `<select id="lf-menu" class="input !w-auto !py-2 max-w-[220px]"><option value="">${cafe ? 'Semua menu' : 'Pilih menu kafe…'}</option>${this.menuList.filter(m => !catId || String(m.category_id) === catId).map(m => `<option value="${m.id}" ${String(f.menu) === String(m.id) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`}
                 <select id="lf-ch" class="input !w-auto !py-2"><option value="">Semua channel / harga</option>${BO.meta.channels.map(c => `<option value="${esc(c.code)}" ${f.channel === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
                 ${mode === 'void' ? '' : `<select id="lf-status" class="input !w-auto !py-2"><option value="sold" ${f.status === 'sold' ? 'selected' : ''}>Terjual (lunas)</option><option value="all" ${f.status === 'all' ? 'selected' : ''}>Semua (termasuk batal & belum bayar)</option></select>`}
             </div>` + this.table(cols, d.items, { total: false, rowCls: r => r.late ? 'bg-yellow-50' : '' }) +
-            `<div class="flex items-center justify-between mt-3 text-sm"><span class="text-stone-500">${d.total_rows.toLocaleString('id-ID')} baris · ${BO.rangeLabel()} ${mode === 'void' ? '' : '· <span class="inline-block w-3 h-3 bg-yellow-100 border border-yellow-300 align-middle"></span> terlambat (atur target di Pengaturan)'}</span>
+            `<div class="flex items-center justify-between mt-3 text-sm"><span class="text-stone-500">${d.total_rows.toLocaleString('id-ID')} baris · ${BO.rangeLabel()} ${mode === 'void' || book ? '' : '· <span class="inline-block w-3 h-3 bg-yellow-100 border border-yellow-300 align-middle"></span> terlambat (atur target di Pengaturan)'}</span>
                 <div class="flex items-center gap-2"><button class="btn-light !py-1.5" ${d.page <= 1 ? 'disabled' : ''} data-lp="${d.page - 1}"><i class="fas fa-chevron-left"></i></button><span>${d.page} / ${pages}</span><button class="btn-light !py-1.5" ${d.page >= pages ? 'disabled' : ''} data-lp="${d.page + 1}"><i class="fas fa-chevron-right"></i></button></div></div>`;
         const set = (k, v) => { f[k] = v; f.page = 1; if (k === 'category') f.menu = ''; this.load(); };
         $('#lf-q').oninput = debounce(e => set('q', e.target.value.trim()), 400);
         $('#lf-cat').onchange = e => set('category', e.target.value);
-        $('#lf-menu').onchange = e => set('menu', e.target.value);
+        if ($('#lf-menu')) $('#lf-menu').onchange = e => set('menu', e.target.value);
         $('#lf-ch').onchange = e => set('channel', e.target.value);
         const st = $('#lf-status'); if (st) st.onchange = e => set('status', e.target.value);
         $$('[data-lp]').forEach(b => b.onclick = () => { f.page = Number(b.dataset.lp); this.load(); });
         this.export = async () => {
             const all = await API.get('/t/reports/item-lines?' + qs({ all: 1, page: 1 }));
-            const filt = [f.category && 'Kategori: ' + ((cats.find(c => String(c.id) === String(f.category)) || {}).name || ''), f.menu && 'Menu: ' + ((this.menuList.find(m => String(m.id) === String(f.menu)) || {}).name || ''), f.channel && 'Channel: ' + BO.channelName(f.channel), f.q && 'Cari: ' + f.q].filter(Boolean);
+            const filt = [this.dept && 'Bagian: ' + this.deptText(), f.category && 'Kategori: ' + ((cats.find(c => c.id === f.category) || {}).name || ''), f.menu && 'Menu: ' + ((this.menuList.find(m => String(m.id) === String(f.menu)) || {}).name || ''), f.channel && 'Channel: ' + BO.channelName(f.channel), f.q && 'Cari: ' + f.q].filter(Boolean);
             const ex = cols.map(c => ({ ...c, html: null }));
             return this.xlsx(mode === 'void' ? 'item-dibatalkan' : 'item-terjual', [{
                 name: mode === 'void' ? 'Item Dibatalkan' : 'Item Terjual', cols: ex, rows: all.items, freezeCols: mode === 'void' ? 2 : 3,
-                note: mode === 'void' ? null : `Rata-rata waktu dapur ${s.avg_prep ?? '-'} mnt · terlambat ${s.late} dari ${s.timed} item · baris kuning = melewati target stasiun`,
+                note: mode === 'void' || book ? null : `Rata-rata waktu dapur ${s.avg_prep ?? '-'} mnt · terlambat ${s.late} dari ${s.timed} item · baris kuning = melewati target stasiun`,
                 rowStyle: r => r.late ? { fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF08A' } } } : (r.status === 'void' || r.status === 'order_void') && mode !== 'void' ? { font: { color: { argb: 'FFDC2626' } } } : null
             }], filt.length ? ['Filter: ' + filt.join(' · ')] : []);
         };
@@ -348,7 +389,7 @@ BO.page('reports', {
     load_voids(body) { return this.lineTab(body, 'void'); },
 
     async load_modifiers(body) {
-        const d = await API.get('/t/reports/modifiers?' + BO.qs());
+        const d = await this.get('/t/reports/modifiers?' + BO.qs());
         const cols = [
             { label: 'Grup', key: 'group', cls: 'font-semibold' }, { label: 'Pilihan', key: 'option' }, { label: 'Dipilih (porsi)', key: 'qty', type: 'int', sum: true },
             { label: 'Pendapatan tambahan', key: 'revenue', type: 'money', sum: true }, { label: 'Jumlah menu', key: 'menu_count', type: 'int' }, { label: 'Dipakai di menu', key: 'menus', cls: 'whitespace-normal min-w-[220px] text-xs text-stone-500' }
@@ -358,7 +399,7 @@ BO.page('reports', {
     },
 
     async load_unsold(body) {
-        const d = await API.get('/t/reports/unsold?' + BO.qs());
+        const d = await this.get('/t/reports/unsold?' + BO.qs());
         const cols = [
             { label: 'Menu', key: 'name', cls: 'font-semibold' }, { label: 'SKU', key: 'sku' }, { label: 'Kategori', key: 'category' }, { label: 'Harga', key: 'price', type: 'money' },
             { label: 'Terakhir terjual', key: 'last_sold', type: 'date', html: r => r.last_sold ? fmtDay(r.last_sold) : '<span class="text-red-600">Belum pernah</span>' }
@@ -368,7 +409,7 @@ BO.page('reports', {
     },
 
     async load_hpp(body) {
-        const d = await API.get('/t/reports/hpp');
+        const d = await this.get('/t/reports/hpp');
         const cols = [
             { label: 'Menu', key: 'name' }, { label: 'Kategori', key: 'category' }, { label: 'Harga', key: 'price', type: 'money' },
             { label: 'HPP (resep)', key: 'cost', type: 'money', html: r => r.has_recipe ? rp(r.cost) : '<span class="text-stone-400">belum ada resep</span>' },
@@ -381,7 +422,7 @@ BO.page('reports', {
 
     // ---------------------------------------------------------------- KASIR & KAS
     async load_staff(body) {
-        const d = await API.get('/t/reports/staff?' + BO.qs());
+        const d = await this.get('/t/reports/staff?' + BO.qs());
         const cols = [
             { label: 'Kasir/Staff', key: 'name' }, { label: 'Peran', key: 'role', x: r => ROLE_LABEL[r.role] || r.role },
             { label: 'Transaksi', key: 'trx', type: 'int', sum: true }, { label: 'Total', key: 'total', type: 'money', sum: true },
@@ -394,7 +435,7 @@ BO.page('reports', {
     },
 
     async load_shifts(body) {
-        const d = await API.get('/t/reports/shifts?' + BO.qs());
+        const d = await this.get('/t/reports/shifts?' + BO.qs());
         const cols = [
             { label: 'Outlet', key: 'outlet_id', x: r => BO.outletName(r.outlet_id) }, { label: 'Kasir', key: 'staff_name' },
             { label: 'Buka', key: 'opened_at', type: 'datetime' }, { label: 'Tutup', key: 'closed_at', type: 'datetime', html: r => r.closed_at ? fmtDateTime(r.closed_at) : '<span class="text-amber-600 font-semibold">Masih buka</span>' },
@@ -439,7 +480,7 @@ BO.page('reports', {
 
     async load_days(body) {
         const r = BO.rangeDates();
-        const d = await API.get(`/t/days?from=${r.from}&to=${r.to}`);
+        const d = await this.get(`/t/days?from=${r.from}&to=${r.to}`);
         const items = d.items.filter(x => !BO.outletIds.length || BO.outletIds.includes(x.outlet_id));
         const cols = [
             { label: 'Tanggal', key: 'business_date', type: 'date' }, { label: 'Outlet', key: 'outlet_id', x: x => BO.outletName(x.outlet_id) },
@@ -460,7 +501,7 @@ BO.page('reports', {
     async load_audit(body) {
         const r = BO.rangeDates();
         const from = new Date(r.from + 'T00:00:00').getTime(), to = new Date(r.to + 'T23:59:59').getTime();
-        const d = await API.get(`/t/audit?from_ms=${from}&to_ms=${to}${BO.outletIds.length ? '&outlets=' + BO.outletIds.join(',') : ''}`);
+        const d = await this.get(`/t/audit?from_ms=${from}&to_ms=${to}${BO.outletIds.length ? '&outlets=' + BO.outletIds.join(',') : ''}`);
         const items = d.items;
         const label = { void_item: 'Void item', void_order: 'Batal order', refund: 'Refund', discount: 'Diskon', no_sale: 'Buka laci', cash_difference: 'Selisih kas', price_mismatch: 'Selisih harga (offline)', custom_item: 'Item custom', merge: 'Gabung bill', split: 'Split bill', close_day: 'Tutup hari', reprint_bill: 'Cetak ulang bill', stock_opname: 'Stok opname', stock_waste: 'Waste', stock_adjust: 'Penyesuaian stok', promo_mismatch: 'Promo tidak cocok', shift_force_close: 'Tutup shift (Back Office)', pin_locked: 'PIN terkunci', after_day_close: 'Transaksi setelah tutup hari', menu_import: 'Impor menu', payment_closed_shift: 'Bayar ke shift yang sudah tutup' };
         const tone = a => ['void_item', 'void_order', 'refund', 'cash_difference', 'no_sale', 'pin_locked', 'price_mismatch', 'after_day_close', 'payment_closed_shift'].includes(a) ? 'bg-red-50 text-red-600' : 'bg-stone-100 text-stone-600';

@@ -149,9 +149,12 @@ export function registerReports(router) {
         const r = range(t, a, url);
         if (spanDays(r) > 31) throw bad('Laporan detail item maksimal 31 hari. Persempit rentang tanggal.');
         const qp = k => url.searchParams.get(k) || '';
+        const dept = ['cafe', 'book'].includes(qp('dept')) ? qp('dept') : '';
         const category = Number(qp('category')) || 0, menu = Number(qp('menu')) || 0, channel = qp('channel'), status = qp('status') || 'sold', q = qp('q').trim().toLowerCase();
         const cats = Object.fromEntries(t.db.all('SELECT id, name FROM categories').map(c => [c.id, c.name]));
         const staff = Object.fromEntries(t.db.all('SELECT id, name FROM staff').map(s => [s.id, s.name]));
+        // Kategori buku/ATK dibaca dari katalog buku saat dibutuhkan (hanya judul yang ada di laporan ini)
+        const deptOf = it => it.product_id || it.dept === 'book' ? 'book' : 'cafe';
         const targets = settings(t).kitchen_targets || {};
         const target = st => Number(targets[st]) || Number(targets['*']) || 15;
         const orders = t.db.all(`SELECT data FROM orders WHERE outlet_id IN (${r.ph}) AND business_date BETWEEN ? AND ? AND status != 'merged' ${channel ? 'AND channel = ?' : ''}`, ...r.ids, r.from, r.to, ...(channel ? [channel] : [])).map(x => JSON.parse(x.data));
@@ -165,13 +168,22 @@ export function registerReports(router) {
                 kt.set(key, !prev ? cur : { station: prev.station === cur.station ? cur.station : prev.station + ', ' + cur.station, created: Math.min(prev.created, cur.created), started: prev.started && cur.started ? Math.min(prev.started, cur.started) : prev.started || cur.started, done: prev.done && cur.done ? Math.max(prev.done, cur.done) : null });
             }
         }
+        const bookCat = new Map();
+        if (dept !== 'cafe') {
+            const ids = new Set();
+            for (const o of orders) for (const it of o.items) if (it.product_id) ids.add(Number(it.product_id));
+            if (ids.size) for (const x of t.db.all('SELECT p.id, p.category_id, pc.name FROM products p LEFT JOIN product_categories pc ON pc.id = p.category_id WHERE p.id IN (SELECT value FROM json_each(?))', JSON.stringify([...ids]))) bookCat.set(x.id, x);
+        }
         const rows = [];
         for (const o of orders) {
             for (const it of o.items) {
+                const d = deptOf(it), bc = d === 'book' ? bookCat.get(Number(it.product_id)) : null;
+                if (dept && d !== dept) continue;
                 const st = it.status === 'void' ? 'void' : o.status === 'paid' ? 'paid' : o.status === 'refunded' ? 'refunded' : o.status === 'void' ? 'order_void' : 'open';
                 if (status === 'sold' && st !== 'paid') continue;
                 if (status === 'void' && st !== 'void' && st !== 'order_void') continue;
-                if (category && it.category_id !== category) continue;
+                // Nomor kategori kafe dan buku bisa sama, jadi tanpa dept berarti kategori kafe
+                if (category && (d !== (dept || 'cafe') || (d === 'book' ? bc && bc.category_id : it.category_id) !== category)) continue;
                 if (menu && Number(it.menu_id) !== menu) continue;
                 if (q && !(it.name.toLowerCase().includes(q) || o.order_no.toLowerCase().includes(q))) continue;
                 const k = kt.get(String(it.id).split(':v')[0]) || null;
@@ -182,7 +194,7 @@ export function registerReports(router) {
                     table_name: o.table_name || '', customer_name: o.customer_name || '', staff: staff[it.added_by || o.staff_id] || '',
                     ordered_at: it.added_at || o.opened_at, sent_at: it.sent_at || (k && k.created) || null, started_at: k ? k.started : null, done_at: k ? k.done : null,
                     prep_min: prep, target_min: tgt, late: prep !== null && prep > tgt,
-                    name: it.name, category: cats[it.category_id] || (it.bundle ? 'Paket Promo' : 'Lainnya'), station: (k && k.station) || it.station || '',
+                    name: it.name, dept: d, category: d === 'book' ? (bc && bc.name) || 'Tanpa kategori' : cats[it.category_id] || (it.bundle ? 'Paket Promo' : 'Lainnya'), station: (k && k.station) || it.station || '',
                     mods: it.bundle ? 'Isi: ' + it.bundle.map(c => (c.qty > 1 ? c.qty + '× ' : '') + c.name).join(', ') : (it.mods || []).map(m => m.name).join(', '), note: it.note || '',
                     price: it.price, base_price: it.base_price, qty: it.qty, discount: it.discount || 0,
                     subtotal: it.price * it.qty, total: Money.lineNet(it), status: st,

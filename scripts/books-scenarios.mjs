@@ -186,6 +186,16 @@ await t('C2 laporan departemen & konsinyasi tercatat dari bill gabungan', async 
     assert.equal(byId(pPena).category, 'Alat Tulis');
     assert.equal(rep.items.find(x => x.menu_id === mLatte.id).dept, 'cafe');
     assert.equal(rep.categories.reduce((n, c) => n + c.gross, 0), rep.items.reduce((n, i) => n + i.gross, 0));
+    // Item Terjual: kategori & saringan bagian (nomor kategori kafe dan buku bisa sama)
+    const L = q => ok('GET', `/t/reports/item-lines?outlet=${o1.id}&all=1&status=all${q}`, null, U).then(x => x.items);
+    const lAll = await L(''), lBook = await L('&dept=book'), lCafe = await L('&dept=cafe');
+    assert.equal(lBook.length + lCafe.length, lAll.length);
+    assert.ok(lBook.length && lCafe.length && lBook.every(x => x.dept === 'book') && lCafe.every(x => x.dept === 'cafe'));
+    assert.ok(lAll.filter(x => x.name === 'Laut Senja').every(x => x.category === 'Fiksi'));
+    const fik = await L('&dept=book&category=' + pc('Fiksi').id);
+    assert.ok(fik.length && fik.every(x => x.category === 'Fiksi'));
+    assert.equal(fik.length, lAll.filter(x => x.dept === 'book' && x.category === 'Fiksi').length);
+    for (const q of ['', '&dept=cafe']) assert.ok((await L(q + '&category=' + catDrink.id)).every(x => x.dept === 'cafe' && x.category === catDrink.name));
     const d = await ok('GET', `/t/reports/departments?outlet=${o1.id}`, null, U);
     const sp = Money.split(mixed, mixed.totals);
     assert.equal(d.totals.book.total, sp.book.total);
