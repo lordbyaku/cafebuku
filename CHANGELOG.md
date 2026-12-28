@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.2] — 2026-12-28
+### Domain
+- Alamat utama POS menjadi **pos.bukuguntingkertas.com** (konfigurasi, tautan reset password, dan pratinjau tautan). Alamat lama `buku.kebabdotcom.id` tetap aktif dan membuka data yang sama, sampai semua tablet pindah.
+- README: langkah pindah tablet (sinkron, pairing ulang, printer) dan cetak ulang QR meja.
+
 ## [1.6.1] — 2026-12-28
 ### Keamanan uang
 - Retur buku yang dibayar **Kompliment** tidak bisa lagi dikembalikan sebagai uang (tunai maupun non-tunai); hanya kredit tukar barang. Bila sebagian dibayar uang, yang bisa kembali paling banyak sebesar uang yang diterima. Aturannya sama dengan voucher dan kredit tukar.

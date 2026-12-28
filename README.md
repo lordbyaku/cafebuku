@@ -2,7 +2,7 @@
 
 > POS **toko buku + kafe multi-cabang** untuk satu pemilik. **Satu bill** boleh berisi buku dan menu kafe, sedangkan **laporan dan keuangan terpisah** per departemen (Buku & Ritel vs Kafe).
 
-Produksi: **https://buku.kebabdotcom.id** (akun Cloudflare poskebabdotcom).
+Produksi: **https://pos.bukuguntingkertas.com** (akun Cloudflare poskebabdotcom). Alamat lama `buku.kebabdotcom.id` tetap aktif selama masa pindah.
 
 Fork dari ReLa POS v2.9.2 (kasir offline, meja, KDS, printer, shift, promo) ditambah modul Toko Buku. Aplikasi ini terpisah dari ReLa POS: Worker, D1, R2, dan domainnya sendiri. Berjalan sepenuhnya di **Cloudflare** (Workers + Durable Objects + D1 + R2).
 
@@ -63,14 +63,14 @@ npm run scenarios
 ```
 Data demo (Toko Utama buku+kafe, Cabang 1 buku saja, 10.000+ judul, transaksi harian): `node scripts/demo-buku.mjs http://localhost:8787` — akun demo ditulis ke `.demo-buku.md` (tidak ikut git).
 
-Data demo di **situs live** (hanya untuk akun **Workers Paid** — lihat *Kuota Cloudflare*) sebagai **usaha demo terpisah** (usaha asli tidak tersentuh): `node scripts/demo-buku.mjs https://buku.kebabdotcom.id --live`. Skrip meminta email & password **admin** di terminal (password tidak ditampilkan/disimpan), membuat usaha *Demo Toko Buku & Kafe Aksara* lewat Superadmin, lalu mengisi katalog, staff, dan transaksi 1 Desember s/d hari ini. Akun pemilik demo (password sementara) & PIN ditulis ke `.demo-buku-live.md` (tidak ikut git). Nonaktifkan usaha demo dari Superadmin → usaha → Ubah bila tidak dipakai lagi.
+Data demo di **situs live** (hanya untuk akun **Workers Paid** — lihat *Kuota Cloudflare*) sebagai **usaha demo terpisah** (usaha asli tidak tersentuh): `node scripts/demo-buku.mjs https://pos.bukuguntingkertas.com --live`. Skrip meminta email & password **admin** di terminal (password tidak ditampilkan/disimpan), membuat usaha *Demo Toko Buku & Kafe Aksara* lewat Superadmin, lalu mengisi katalog, staff, dan transaksi 1 Desember s/d hari ini. Akun pemilik demo (password sementara) & PIN ditulis ke `.demo-buku-live.md` (tidak ikut git). Nonaktifkan usaha demo dari Superadmin → usaha → Ubah bila tidak dipakai lagi.
 
 ## Deploy ke Cloudflare
 1. `npx wrangler login`
 2. `npx wrangler d1 create relapos-buku-core` → salin `database_id` ke `wrangler.jsonc`.
 3. `npx wrangler r2 bucket create relapos-buku-backup` dan `npx wrangler r2 bucket create relapos-buku-media`.
 4. `npx wrangler secret put JWT_SECRET` (string acak ≥ 32 karakter).
-5. Domain & akun sudah diatur di `wrangler.jsonc`: `account_id` dikunci ke akun Cloudflare poskebabdotcom, domain `buku.kebabdotcom.id` (custom domain — DNS & sertifikat dibuat otomatis saat deploy, subdomain **tidak** perlu dibuat manual; pastikan belum ada record DNS `buku` di zona kebabdotcom.id). 
+5. Domain & akun sudah diatur di `wrangler.jsonc`: `account_id` dikunci ke akun Cloudflare poskebabdotcom, domain `pos.bukuguntingkertas.com` dan `buku.kebabdotcom.id` (custom domain — DNS & sertifikat dibuat otomatis saat deploy, subdomain **tidak** perlu dibuat manual; kedua zona harus berstatus Active di akun yang sama, dan belum ada record DNS `pos` di zona bukuguntingkertas.com). 
 6. `npm run deploy`, lalu buka domain itu dan lakukan penyiapan pertama (akun pemilik).
 7. Admin: `npx wrangler secret put SUPERADMIN_EMAILS` → isi email admin (boleh email akun pemilik; beberapa email dipisah koma). Email admin **tidak** ditulis di `wrangler.jsonc` karena repo bisa publik. Setelah itu akun tersebut logout lalu login lagi agar menu **Superadmin** muncul.
 
@@ -117,7 +117,7 @@ Cron website memakai 1 jadwal; paket gratis Cloudflare membatasi 5 jadwal per ak
 ### Memakai domain bukuguntingkertas.com
 1. Cloudflare → *Add a domain* → `bukuguntingkertas.com` → ganti nameserver di tempat membeli domain → tunggu status **Active**.
 2. Di `shop/wrangler.jsonc`: hapus `//` pada blok `routes` dan ubah `workers_dev` menjadi `false` → `npm run shop:deploy`. Isi juga `SHOP_URL` di `wrangler.jsonc` POS agar tautan *Buka website* muncul di Back Office.
-3. (Opsional) pindahkan POS ke `pos.bukuguntingkertas.com`: **tambahkan** domain itu di `routes` pada `wrangler.jsonc` tanpa menghapus `buku.kebabdotcom.id`, lalu deploy. Tablet menyimpan data per alamat: tutup shift dan pastikan semua transaksi tersinkron, buka alamat baru di tablet, pairing ulang, baru hapus alamat lama.
+3. POS memakai `pos.bukuguntingkertas.com` (sudah di `routes` pada `wrangler.jsonc`), berdampingan dengan `buku.kebabdotcom.id`; keduanya membuka data yang sama. Tablet menyimpan data per alamat: tutup shift dan pastikan semua transaksi tersinkron di alamat lama, buka alamat baru, pairing ulang, atur ulang printer, dan pasang ulang aplikasinya. QR meja memuat alamat saat dicetak: cetak ulang dari alamat baru. Setelah semuanya pindah, baru hapus alamat lama dari `routes`.
 
 ### Menyalakan Midtrans
 1. `npx wrangler secret put MIDTRANS_SERVER_KEY -c shop/wrangler.jsonc` (Server Key **Sandbox** untuk uji coba).

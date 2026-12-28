@@ -10,8 +10,12 @@
   // Hanya lewat domain sendiri. Alamat *.workers.dev & URL pratinjau versi dimatikan.
   "workers_dev": false,
   "preview_urls": false,
-  // Domain produksi (zona kebabdotcom.id di akun yang sama). Custom domain: DNS & sertifikat dibuat otomatis saat deploy
-  "routes": [{ "pattern": "buku.kebabdotcom.id", "custom_domain": true }],
+  // Domain produksi. Kedua zona harus ada di akun Cloudflare ini. Custom domain: DNS & sertifikat dibuat otomatis saat deploy
+  "routes": [
+    { "pattern": "pos.bukuguntingkertas.com", "custom_domain": true },
+    // Alamat lama: JANGAN dihapus sebelum semua tablet pindah & tersinkron, dan QR meja dicetak ulang
+    { "pattern": "buku.kebabdotcom.id", "custom_domain": true }
+  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -41,7 +45,7 @@
   // "send_email": [{ "name": "EMAIL" }],
   "vars": {
     "APP_NAME": "ReLa POS - Buku & Cafe",
-    "APP_URL": "https://buku.kebabdotcom.id",
+    "APP_URL": "https://pos.bukuguntingkertas.com",
     // Satu pemilik: tanpa langganan/batas outlet; pendaftaran hanya untuk penyiapan pertama
     "SINGLE_OWNER": "1",
     // Alamat website toko online untuk tautan "Buka website" di Back Office. Isi setelah domainnya aktif: https://bukuguntingkertas.com

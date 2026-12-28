@@ -3,7 +3,7 @@
 // tutup hari 1–15 Desember, biaya operasional, lalu kegiatan "hari ini" (retur & tukar, PO → penerimaan, transfer, opname, settlement).
 //
 //   node scripts/demo-buku.mjs http://localhost:8787 [--year 2026]
-//   node scripts/demo-buku.mjs https://buku.kebabdotcom.id --live
+//   node scripts/demo-buku.mjs https://pos.bukuguntingkertas.com --live
 //
 // Lokal: database kosong (penyiapan pertama). Akun & PIN ditulis ke .demo-buku.md (tidak ikut git), tidak dicetak.
 // --live: membuat USAHA DEMO TERPISAH lewat akun admin (email & password admin diketik di terminal, tidak disimpan);
