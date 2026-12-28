@@ -103,7 +103,7 @@ const Payment = {
         };
         $$('#py-methods [data-m]').forEach(b => b.onclick = async () => {
             // Voucher / DP pre-order: cek saldo ke server, langsung jadi baris pembayaran sebesar min(saldo, sisa tagihan)
-            if (b.dataset.m === 'voucher' || b.dataset.m === 'deposit') return this.useStored(b.dataset.m, lines, remainingFor, () => {
+            if (b.dataset.m === 'voucher' || b.dataset.m === 'deposit') return this.useStored(o, b.dataset.m, lines, remainingFor, () => {
                 method = (methods.find(m => !m.system) || methods[0]).code; buf = typeOf(method) === 'cash' ? '' : String(remainingFor(method)); fresh = true; draw();
             });
             method = b.dataset.m; buf = typeOf(method) === 'cash' ? '' : String(remainingFor(method)); fresh = true; draw();
@@ -155,11 +155,12 @@ const Payment = {
         draw();
     },
 
-    /** Pakai saldo voucher/DP: minta kode, cek saldo di server, tambah baris pembayaran. */
-    async useStored(kind, lines, remainingFor, after) {
+    /** Pakai saldo voucher/DP: minta kode (voucher) atau pilih dari daftar (DP), cek saldo di server, tambah baris pembayaran. */
+    async useStored(o, kind, lines, remainingFor, after) {
         if (!POS.online) return errorDialog(new Error('Voucher & DP pre-order butuh koneksi internet'));
         const isV = kind === 'voucher';
-        const code = await promptDialog(isV ? 'Bayar dengan voucher' : 'Potong DP pre-order', { label: isV ? 'Kode voucher (scan/ketik)' : 'Nomor pre-order (PRE-…)', placeholder: isV ? 'XXXX-XXXX-XXXX' : 'PRE-', confirm: 'Cek saldo', validate: v => !v.trim() && 'Wajib diisi' });
+        const code = isV ? await promptDialog('Bayar dengan voucher', { label: 'Kode voucher (scan/ketik)', placeholder: 'XXXX-XXXX-XXXX', confirm: 'Cek saldo', validate: v => !v.trim() && 'Wajib diisi' })
+            : await Deposits.pick(o, lines.filter(l => l.method === 'deposit').map(l => l.ref));
         if (!code) return;
         try {
             const { item } = await API.get(`/t/deposits/lookup?kind=${kind}&code=${encodeURIComponent(code.trim())}`);

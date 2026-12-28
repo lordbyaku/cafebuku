@@ -13,6 +13,50 @@ function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+/**
+ * Pencarian longgar: setiap kata harus cocok (sebagian kata, tanpa tanda baca, atau salah ketik 1–2 huruf). Angka harus persis.
+ * Hasil terurut dari yang paling cocok; fields(item) = daftar teks yang dicari.
+ */
+function fuzzyFilter(items, query, fields) {
+    const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const words = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+    // Jarak ketik (sisip/hapus/ganti/tertukar) kata kunci terhadap awal kata
+    const typo = (q, w) => {
+        let pp = null, p = Array.from({ length: w.length + 1 }, (_, j) => j);
+        for (let i = 1; i <= q.length; i++) {
+            const c = [i];
+            for (let j = 1; j <= w.length; j++) {
+                c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (q[i - 1] === w[j - 1] ? 0 : 1));
+                if (i > 1 && j > 1 && q[i - 1] === w[j - 2] && q[i - 2] === w[j - 1]) c[j] = Math.min(c[j], pp[j - 2] + 1);
+            }
+            pp = p; p = c;
+        }
+        return Math.min(...p.slice(Math.max(0, q.length - 1)));
+    };
+    const tokens = words(query);
+    if (!tokens.length) return items.slice();
+    const whole = tokens.join('');
+    const res = items.map((it, i) => {
+        const fs = fields(it).map(words), ws = fs.flat(), joined = fs.map(f => f.join(''));
+        if (whole.length >= 3 && joined.some(j => j.includes(whole))) return { it, i, s: 0, t: 0 };
+        let s = 0, t = 0;
+        for (const q of tokens) {
+            if (ws.some(w => w.startsWith(q))) s += 1;
+            else if (ws.some(w => w.includes(q)) || (q.length >= 3 && joined.some(j => j.includes(q)))) s += 2;
+            else {
+                const max = /\d/.test(q) || q.length < 4 ? 0 : q.length < 7 ? 1 : 2;
+                const d = max ? Math.min(...ws.filter(w => w[0] === q[0] || w[1] === q[1]).map(w => typo(q, w))) : Infinity;
+                if (d > max) return null;
+                s += 3 + d; t = 1;
+            }
+        }
+        return { it, i, s, t };
+    }).filter(Boolean);
+    // Tebakan salah ketik hanya dipakai bila tidak ada yang cocok persis
+    const exact = res.filter(x => !x.t);
+    return (exact.length ? exact : res).sort((a, b) => a.s - b.s || a.i - b.i).map(x => x.it);
+}
+
 /** Alamat foto menu: domain gambar R2 (media_url dari server) atau /api/f/ */
 const mediaSrc = (base, tid, id) => `${base || '/api/f'}/${tid}/${id}`;
 

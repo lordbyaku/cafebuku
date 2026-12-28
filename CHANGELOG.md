@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.5.1] — 2026-12-28
+### Pre-order
+- Bayar dengan **DP Pre-order** sekarang menampilkan **daftar DP aktif** di outlet itu, tidak perlu mengetik nomor PRE-…. Pesanan dengan nama atau judul yang sama dengan order tampil paling atas.
+- **Pencarian longgar** (nama, no. HP, judul, potongan nomor; salah ketik 1–2 huruf tetap ketemu bila tidak ada yang cocok persis) saat memotong DP dan di daftar Pre-order.
+
 ## [1.5.0] — 2026-12-28
 ### Pre-order
 - **Kembalikan sisa DP**: bila harga buku lebih murah dari DP, sisanya bisa dikembalikan tunai (dari laci shift) atau non-tunai. Ditawarkan otomatis setelah pembayaran, dan ada di daftar pre-order. Dari Back Office hanya non-tunai.

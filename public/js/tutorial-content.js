@@ -876,7 +876,7 @@
                     <ol><li><b>Pre-order baru</b>: nama, no. HP/WA, judul (boleh belum ada di katalog), perkiraan harga & tanggal datang, DP + cara bayar. Bukti pre-order (PRE-…) tercetak.</li>
                     <li>Pelanggan bisa <b>Tambah DP</b> kapan saja.</li>
                     <li>Buku datang → <b>Barang datang</b> → kirim kabar lewat WhatsApp.</li>
-                    <li>Diambil → <b>Diambil &amp; bayar</b>: scan bukunya, Bayar → metode <b>DP Pre-order</b>, isi nomor PRE-…. DP dipotong otomatis, kekurangannya dibayar biasa.</li>
+                    <li>Diambil → <b>Diambil &amp; bayar</b>: scan bukunya, Bayar → metode <b>DP Pre-order</b>, lalu ketuk pesanannya di daftar. Bisa dicari dengan nama, no. HP, judul, atau potongan nomor; salah ketik sedikit tetap ketemu. DP dipotong otomatis, kekurangannya dibayar biasa.</li>
                     <li>Harga buku <b>lebih murah dari DP</b>? Setelah pembayaran muncul <b>Kembalikan sisa DP</b>. Pilih Tunai, uangnya keluar dari laci shift dan bukti bertanda tangan tercetak. Contoh: DP Rp100.000, buku Rp75.000 → kembali Rp25.000. Bisa juga dilakukan nanti dari daftar pre-order.</li></ol>
                     ${table(['Batal', 'Hasil'], [
                         ['DP dikembalikan', 'Semua atau sebagian (selisihnya hangus). Tunai keluar dari laci shift, atau non-tunai dicatat. Bukti pengembalian tercetak'],

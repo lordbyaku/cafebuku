@@ -32,15 +32,67 @@ const Deposits = {
         this['tab_' + this.tab]().catch(e => { $('#dp-body').innerHTML = `<div class="text-red-600 text-sm">${esc(e.message)}</div>`; });
     },
 
+    searchText(po) {
+        const p = String(po.phone || '').replace(/\D/g, '');
+        return [po.doc_no, po.customer_name, p, p.startsWith('62') ? '0' + p.slice(2) : '', ...po.items.map(i => `${i.title} ${i.author || ''}`)];
+    },
+
+    /** Saat bayar: pilih DP dari daftar pre-order aktif outlet ini (nama / HP / judul / nomor). Hasil: nomor PRE-… atau null. */
+    async pick(order, used = []) {
+        let all;
+        try { all = (await API.get(`/t/preorders?status=active&outlet=${POS.outlet.id}`)).items; } catch (e) { errorDialog(e); return null; }
+        const list = all.filter(po => po.balance > 0 && !used.includes(po.doc_no));
+        const same = s => String(s || '').trim().toLowerCase();
+        // Yang namanya atau judulnya sama dengan order ini tampil paling atas
+        const titles = new Set(order.items.filter(i => i.status !== 'void').map(i => same(i.name)));
+        const hit = po => (same(order.customer_name) && same(po.customer_name) === same(order.customer_name) ? 2 : 0) + (po.items.some(i => titles.has(same(i.title))) ? 1 : 0);
+        list.sort((a, b) => hit(b) - hit(a));
+        let shown = [];
+        const r = await SwalBase.fire({
+            titleText: 'Potong DP pre-order', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'Tutup',
+            html: `<input id="dk-q" class="input" autocomplete="off" placeholder="Cari nama, no. HP, judul, atau nomor"><div id="dk-list" class="mt-3 space-y-2 text-left max-h-[50vh] overflow-y-auto thin-scroll"></div>`,
+            didOpen: () => {
+                const inp = $('#dk-q'), box = $('#dk-list');
+                const choose = no => Swal.close({ isConfirmed: true, value: no });
+                const draw = () => {
+                    const q = inp.value.trim();
+                    shown = fuzzyFilter(list, q, po => this.searchText(po));
+                    box.innerHTML = shown.slice(0, 50).map(po => `<button type="button" data-no="${esc(po.doc_no)}" class="w-full text-left p-3 rounded-xl border border-stone-200 hover:border-brand-500 flex items-start gap-3">
+                        <span class="flex-1 min-w-0"><span class="block font-semibold text-stone-800">${esc(po.customer_name)}${hit(po) ? ' <span class="badge bg-emerald-50 text-emerald-700">Cocok</span>' : ''}</span>
+                        <span class="block text-sm text-stone-600">${po.items.map(i => `${i.qty}× ${esc(i.title)}`).join(', ')}</span>
+                        <span class="block text-xs text-stone-500">${esc(po.phone)} · ${esc(po.doc_no)}</span></span>
+                        <span class="text-right shrink-0"><span class="block text-xs text-stone-500">Saldo DP</span><span class="block font-bold text-emerald-700">${rp(po.balance)}</span></span></button>`).join('')
+                        + (shown.length > 50 ? `<p class="text-xs text-stone-500 text-center py-2">${shown.length - 50} lainnya. Ketik nama atau judul untuk mempersempit.</p>` : '')
+                        + (shown.length ? '' : `<div class="py-6 text-center text-sm text-stone-500">${q ? 'Tidak ada DP yang cocok di outlet ini' : 'Belum ada DP aktif di outlet ini'}${q ? '<br><button type="button" id="dk-no" class="btn-light mt-3">Cek sebagai nomor pre-order</button>' : ''}</div>`);
+                    $$('[data-no]', box).forEach(b => b.onclick = () => choose(b.dataset.no));
+                    // Nomor yang sudah selesai / milik outlet lain: server memberi tahu alasannya
+                    if ($('#dk-no')) $('#dk-no').onclick = () => choose(q);
+                };
+                inp.oninput = draw;
+                // Enter hanya memilih bila hasilnya pasti satu (juga untuk scan nomor)
+                inp.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); e.stopPropagation(); if (inp.value.trim() && shown.length === 1) choose(shown[0].doc_no); };
+                draw(); inp.focus();
+            }
+        });
+        return r.isConfirmed ? r.value : null;
+    },
+
     // ---------------------------------------------------------------- pre-order
     async tab_preorder(q = '') {
         const on = POS.has('preorder');
-        $('#dp-tools').innerHTML = `<input id="dp-q" class="input !w-44" placeholder="Cari nama / no. / judul" value="${esc(q)}">${on ? '<button id="dp-new" class="btn-primary"><i class="fas fa-plus"></i>Pre-order baru</button>' : ''}`;
+        $('#dp-tools').innerHTML = `<input id="dp-q" class="input !w-44" placeholder="Cari nama / HP / judul / no." value="${esc(q)}">${on ? '<button id="dp-new" class="btn-primary"><i class="fas fa-plus"></i>Pre-order baru</button>' : ''}`;
         if (on) $('#dp-new').onclick = () => this.newPreorder();
-        $('#dp-q').onkeydown = e => { if (e.key === 'Enter') this.tab_preorder(e.target.value.trim()); };
         const body = $('#dp-body');
         body.innerHTML = '<div class="py-10 text-center text-stone-400"><i class="fas fa-spinner fa-spin"></i></div>';
-        const { items } = await API.get(`/t/preorders?status=active&outlet=${POS.outlet.id}${q ? '&q=' + encodeURIComponent(q) : ''}`);
+        const { items } = await API.get(`/t/preorders?status=active&outlet=${POS.outlet.id}`);
+        const inp = $('#dp-q');
+        if (!inp || !body.isConnected) return;
+        inp.oninput = () => this.drawPreorders(items, inp.value.trim(), on);
+        this.drawPreorders(items, inp.value.trim(), on);
+    },
+
+    drawPreorders(all, q, on) {
+        const body = $('#dp-body'), items = fuzzyFilter(all, q, po => this.searchText(po));
         body.innerHTML = (on ? "" : this.offNote) + (items.length ? `<div class="space-y-2">${items.map(po => {
             const st = this.PO_STATUS[po.status];
             return `<div class="p-3 rounded-xl border border-stone-200"><div class="flex flex-wrap items-start gap-2">
@@ -135,7 +187,7 @@ const Deposits = {
         POS.closeModal();
         OrderView.newOrder({ channel: POS.boot.channels.some(c => c.code === 'take_away') ? 'take_away' : undefined });
         OrderView.draft.customer_name = po.customer_name;
-        infoDialog(`Pengambilan ${po.doc_no}`, `Scan buku yang diambil (${po.items.map(i => `${i.qty}× ${esc(i.title)}`).join(', ')}), lalu <b>Bayar</b> → pilih metode <b>DP Pre-order</b> dan isi <b>${esc(po.doc_no)}</b>. DP ${rp(po.balance)} otomatis dipotong; kekurangannya dibayar biasa. Kalau harganya lebih murah dari DP, tombol <b>Kembalikan sisa DP</b> muncul setelah pembayaran.`);
+        infoDialog(`Pengambilan ${po.doc_no}`, `Scan buku yang diambil (${po.items.map(i => `${i.qty}× ${esc(i.title)}`).join(', ')}), lalu <b>Bayar</b> → pilih metode <b>DP Pre-order</b> dan ketuk <b>${esc(po.customer_name)}</b> (${esc(po.doc_no)}) di daftar. DP ${rp(po.balance)} otomatis dipotong; kekurangannya dibayar biasa. Kalau harganya lebih murah dari DP, tombol <b>Kembalikan sisa DP</b> muncul setelah pembayaran.`);
     },
 
     async cancel(po) {
