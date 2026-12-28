@@ -153,7 +153,12 @@ export function registerStockDocs(router) {
         const sup = supplierOf(t, b.supplier_id);
         if (b.ownership === 'consign') requireFeature(t, 'consign');
         checkSupplierKind(t, sup.id, b.ownership === 'consign' ? 'consign' : 'owned');
+        const own = b.ownership === 'consign' ? 'consign' : 'owned';
         const items = cleanLines(t, b.items, { cost: true }).map(l => ({ ...l, received: 0 }));
+        for (const l of items) { // sama dengan aturan penerimaan, supaya PO tidak macet saat barang datang
+            if (l.ownership !== own) throw bad(`"${l.name}" berstatus ${l.ownership === 'consign' ? 'konsinyasi' : 'beli putus'} — pisahkan PO-nya`);
+            if (own === 'consign' && l.supplier_id !== sup.id) throw bad(`"${l.name}" adalah titipan supplier lain`);
+        }
         const d = insertDoc(t, a, { type: 'po', status: 'ordered', outlet_id: Number(b.outlet_id), supplier_id: sup.id, ownership: b.ownership === 'consign' ? 'consign' : 'owned', items, total: items.reduce((s, l) => s + l.qty * l.cost, 0), note: b.note });
         audit(t, d.outlet_id, 'po_create', d.doc_no, a, { supplier: sup.name, total: d.total, lines: items.length });
         return json({ item: d }, 201);

@@ -15,7 +15,7 @@ Dokumen: [CHANGELOG.md](CHANGELOG.md) · PRD awal: `PRD OmniShelf POS — …md`
 | **Katalog buku** | 10.000+ judul (diuji), data bibliografi, buku & ATK/merch, harga per outlet, harga coret, rak, stok minimum; isi otomatis dari ISBN (Open Library + Perpusnas ISBN + OneSearch Indonesia; Google Books opsional dengan secret `GOOGLE_BOOKS_KEY`); impor Excel bertahap; label barcode EAN-13 (A4/roll). |
 | **Kasir** | Scan barcode/ISBN (pemindai keyboard), katalog tersimpan di tablet (IndexedDB, sinkron delta) sehingga cari & jual tetap jalan offline; cek stok cabang lain; retur sebagian & tukar barang (kode kredit RET…); struk dengan harga coret & rincian Buku/Kafe. |
 | **Pajak per departemen** | Kafe: PBJT/PB1 + service. Buku: bebas pajak; pajak ritel (mis. PPN) hanya untuk barang bertanda kena pajak. |
-| **Stok & pembelian** | PO → penerimaan sebagian → HPP rata-rata tertimbang & hutang supplier (jatuh tempo); retur ke supplier (nota kredit); transfer antar cabang (Dikirim → Diterima, selisih tercatat); stok opname scan per rak/kategori; penyesuaian; kartu stok. |
+| **Stok & pembelian** | Judul baru didaftarkan langsung di form PO/penerimaan (scan ISBN) atau tempel/impor faktur Excel (`POST /products/resolve`: mencocokkan ISBN/barcode/nama, judul lama tidak ditimpa); PO → penerimaan sebagian → HPP rata-rata tertimbang & hutang supplier (jatuh tempo); retur ke supplier (nota kredit); transfer antar cabang (Dikirim → Diterima, selisih tercatat); stok opname scan per rak/kategori; penyesuaian; kartu stok. |
 | **Konsinyasi** | 3 skema: bagi hasil % omzet, fee tetap toko per unit, harga titip nett. Hak supplier dicatat per penjualan (retur/refund mengurangi), settlement per supplier. **Stok titipan** per penitip (masuk/terjual/ditarik/sisa per judul & cabang) dan **tarik titipan** tidak laku ke penitip dengan tanda terima; opsi akhiri titipan (judul habis dinonaktifkan). |
 | **Promo harga** | Diskon % per penerbit/kategori/pengarang/supplier/semua, periode & outlet; diskon terbesar yang dipakai, harga lama dicoret. |
 | **Keuangan** | Laba-Rugi Buku vs Kafe (HPP, hak supplier, komisi channel, selisih stok, biaya per departemen + biaya bersama yang dialokasikan menurut porsi pendapatan); penjualan per departemen. |
@@ -48,7 +48,7 @@ Test:
 ```bash
 npm test
 ```
-Skenario toko buku (30 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
+Skenario toko buku (32 skenario, butuh database lokal kosong — hapus `.wrangler/state` lalu `npm run db:migrate:local`):
 ```bash
 node scripts/books-scenarios.mjs http://localhost:8787
 ```
@@ -74,7 +74,7 @@ Data demo di **situs live** (hanya untuk akun **Workers Paid** — lihat *Kuota 
 7. Admin: `npx wrangler secret put SUPERADMIN_EMAILS` → isi email admin (boleh email akun pemilik; beberapa email dipisah koma). Email admin **tidak** ditulis di `wrangler.jsonc` karena repo bisa publik. Setelah itu akun tersebut logout lalu login lagi agar menu **Superadmin** muncul.
 
 ### Pre-order (DP) & voucher
-- **Pre-order**: kasir → Order → *Pre-order & Voucher* — pesan judul yang belum ada (boleh di luar katalog) dengan DP, tambah DP, tandai datang + kabar WhatsApp, diambil dengan metode bayar sistem **DP Pre-order** (nomor `PRE-YYMM-####`). Batal: DP dikembalikan atau hangus (PIN manager untuk kasir). DP hanya dipotong di outlet tempat memesan.
+- **Pre-order**: kasir → Order → *Pre-order & Voucher* — pesan judul yang belum ada (boleh di luar katalog) dengan DP, tambah DP, tandai datang + kabar WhatsApp, diambil dengan metode bayar sistem **DP Pre-order** (nomor `PRE-YYMM-####`). Buku lebih murah dari DP: **Kembalikan sisa DP** (tunai dari laci/non-tunai, `POST /preorders/:id/settle`) dengan bukti bertanda tangan. Batal: DP dikembalikan semua/sebagian atau hangus (PIN manager untuk kasir). DP hanya dipotong di outlet tempat memesan.
 - **Voucher / gift card**: dijual di kasir (kode acak 12 karakter, saldo bisa dipakai bertahap di semua outlet, masa berlaku); voucher promo gratis (banyak sekaligus) dari Back Office. Bayar dengan metode sistem **Voucher**; refund order mengembalikan saldo.
 - **Akuntansi**: DP & penjualan voucher = titipan pelanggan (tabel `deposit_moves`), **bukan** penjualan; pendapatan diakui saat dipakai bayar. Tunai DP/voucher masuk/keluar laci dan ikut "kas seharusnya" shift. Back Office → *Pre-order & Voucher* → Ringkasan menampilkan saldo titipan & mutasi.
 - Keduanya bisa dinyalakan/dimatikan admin (fitur `preorder` & `giftcard`). Semua aksi butuh koneksi internet.

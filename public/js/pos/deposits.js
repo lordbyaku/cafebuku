@@ -52,14 +52,15 @@ const Deposits = {
                     ${po.status === 'open' ? `<button data-ready="${po.id}" class="btn-light !py-1.5 text-xs"><i class="fas fa-box-open"></i>Barang datang</button>` : `<a href="${this.waLink(po.phone, this.waText(po))}" target="_blank" class="btn-light !py-1.5 text-xs"><i class="fab fa-whatsapp text-emerald-600"></i>Kabari lagi</a>`}
                     ${POS.has('preorder') ? `<button data-dp="${po.id}" class="btn-light !py-1.5 text-xs"><i class="fas fa-plus"></i>Tambah DP</button>` : ''}
                     <button data-slip="${po.id}" class="btn-light !py-1.5 text-xs"><i class="fas fa-print"></i>Bukti</button>
-                    <button data-cancel="${po.id}" class="btn-light !py-1.5 text-xs text-red-600"><i class="fas fa-ban"></i>Batal</button>
-                    <button data-pick="${po.id}" class="btn-primary !py-1.5 text-xs ml-auto"><i class="fas fa-bag-shopping"></i>Diambil & bayar</button></div></div>`;
+                    ${po.used > 0 && po.balance > 0 ? `<button data-settle="${po.id}" class="btn-primary !py-1.5 text-xs ml-auto"><i class="fas fa-hand-holding-dollar"></i>Kembalikan sisa DP</button>` : `<button data-cancel="${po.id}" class="btn-light !py-1.5 text-xs text-red-600"><i class="fas fa-ban"></i>Batal</button>`}
+                    <button data-pick="${po.id}" class="${po.used > 0 ? 'btn-light' : 'btn-primary ml-auto'} !py-1.5 text-xs"><i class="fas fa-bag-shopping"></i>${po.used > 0 ? 'Ambil lagi' : 'Diambil & bayar'}</button></div></div>`;
         }).join('')}</div>` : `<div class="py-12 text-center text-stone-400 text-sm">${q ? 'Tidak ditemukan' : 'Belum ada pre-order aktif di outlet ini'}</div>`);
         const find = id => items.find(x => x.id === id);
         $$('#dp-body [data-ready]').forEach(b => b.onclick = () => this.markReady(find(b.dataset.ready)));
         $$('#dp-body [data-dp]').forEach(b => b.onclick = () => this.addDeposit(find(b.dataset.dp)));
         $$('#dp-body [data-slip]').forEach(b => b.onclick = () => this.printPo(find(b.dataset.slip), 0));
         $$('#dp-body [data-cancel]').forEach(b => b.onclick = () => this.cancel(find(b.dataset.cancel)));
+        $$('#dp-body [data-settle]').forEach(b => b.onclick = () => this.settle(find(b.dataset.settle), () => this.open('preorder')));
         $$('#dp-body [data-pick]').forEach(b => b.onclick = () => this.pickup(find(b.dataset.pick)));
     },
 
@@ -134,7 +135,7 @@ const Deposits = {
         POS.closeModal();
         OrderView.newOrder({ channel: POS.boot.channels.some(c => c.code === 'take_away') ? 'take_away' : undefined });
         OrderView.draft.customer_name = po.customer_name;
-        infoDialog(`Pengambilan ${po.doc_no}`, `Scan buku yang diambil (${po.items.map(i => `${i.qty}× ${esc(i.title)}`).join(', ')}), lalu <b>Bayar</b> → pilih metode <b>DP Pre-order</b> dan isi <b>${esc(po.doc_no)}</b>. DP ${rp(po.balance)} otomatis dipotong; sisanya dibayar biasa.`);
+        infoDialog(`Pengambilan ${po.doc_no}`, `Scan buku yang diambil (${po.items.map(i => `${i.qty}× ${esc(i.title)}`).join(', ')}), lalu <b>Bayar</b> → pilih metode <b>DP Pre-order</b> dan isi <b>${esc(po.doc_no)}</b>. DP ${rp(po.balance)} otomatis dipotong; kekurangannya dibayar biasa. Kalau harganya lebih murah dari DP, tombol <b>Kembalikan sisa DP</b> muncul setelah pembayaran.`);
     },
 
     async cancel(po) {
@@ -144,19 +145,69 @@ const Deposits = {
             title: `Batalkan ${po.doc_no}?`, showCancelButton: true, confirmButtonText: 'Batalkan pre-order', focusConfirm: false,
             html: `<label class="label text-left">Alasan</label><input id="pc-reason" class="input mb-3" maxlength="200" placeholder="mis. buku tidak tersedia di penerbit">
                 ${po.balance > 0 ? `<label class="label text-left">DP ${rp(po.balance)}</label><select id="pc-mode" class="input mb-3"><option value="refund">Dikembalikan ke pelanggan</option><option value="forfeit">Hangus (sesuai kesepakatan)</option></select>
-                <div id="pc-mbox"><label class="label text-left">Dikembalikan lewat</label>${this.methodSelect('pc-method')}</div>` : ''}`,
+                <div id="pc-mbox"><label class="label text-left">Nominal dikembalikan</label><input id="pc-amt" type="number" min="1" max="${po.balance}" class="input" value="${po.balance}"><p class="text-xs text-stone-500 text-left mt-1 mb-3">Bila kurang dari ${rp(po.balance)}, selisihnya dicatat hangus.</p><label class="label text-left">Dikembalikan lewat</label>${this.methodSelect('pc-method')}</div>` : ''}`,
             didOpen: () => { const m = $('#pc-mode'); if (m) m.onchange = () => $('#pc-mbox').classList.toggle('hidden', m.value !== 'refund'); },
-            preConfirm: () => { const reason = $('#pc-reason').value.trim(); if (!reason) { Swal.showValidationMessage('Alasan wajib'); return false; } return { reason, mode: $('#pc-mode') ? $('#pc-mode').value : 'refund', method: $('#pc-method') ? $('#pc-method').value : null }; }
+            preConfirm: () => { const reason = $('#pc-reason').value.trim(); if (!reason) { Swal.showValidationMessage('Alasan wajib'); return false; }
+                const mode = $('#pc-mode') ? $('#pc-mode').value : 'refund', amount = $('#pc-amt') && mode === 'refund' ? Math.round(Number($('#pc-amt').value) || 0) : undefined;
+                if (amount !== undefined && (amount < 1 || amount > po.balance)) { Swal.showValidationMessage(`Nominal harus Rp 1 sampai ${rp(po.balance)}`); return false; }
+                return { reason, mode, amount, method: $('#pc-method') ? $('#pc-method').value : null }; }
         });
         if (!r.isConfirmed) return;
         const v = r.value;
         if (po.balance > 0 && v.mode === 'refund' && this.isCash(v.method) && !POS.shift) return Shift.openDialog();
         try {
             await API.post(`/t/preorders/${po.id}/cancel`, { ...v, shift_id: POS.shift ? POS.shift.id : null, ...(ap.staff_id ? { approval: { staff_id: ap.staff_id, pin: ap.pin } } : {}) });
-            toast(po.balance > 0 ? (v.mode === 'refund' ? `Kembalikan ${rp(po.balance)} ke pelanggan` : 'DP hangus dicatat') : 'Pre-order dibatalkan', 'success', 5000);
-            if (po.balance > 0 && v.mode === 'refund' && this.isCash(v.method) && Printer.settings.drawer && Printer.settings.driver !== 'browser') Printer.print({ label: 'Laci', lines: [], drawer: true }).catch(() => { });
+            toast(po.balance > 0 ? (v.mode === 'refund' ? `Kembalikan ${rp(v.amount)} ke pelanggan` : 'DP hangus dicatat') : 'Pre-order dibatalkan', 'success', 5000);
+            if (po.balance > 0 && v.mode === 'refund') this.printRefund(po, v.amount, v.method, { note: 'Batal: ' + v.reason, forfeit: po.balance - v.amount });
             this.open('preorder');
         } catch (e) { errorDialog(e); }
+    },
+
+    /** Buku sudah diambil, harganya lebih murah dari DP: kembalikan sisanya (tunai dari laci / non-tunai) dan selesaikan pre-order. */
+    async settle(po, after) {
+        if (!POS.online) return errorDialog(new Error('Pengembalian sisa DP butuh koneksi internet'));
+        let ap = {};
+        if (!POS.can('refund')) { ap = await POS.askApproval('refund', 'Persetujuan pengembalian DP'); if (!ap) return; }
+        const r = await SwalBase.fire({
+            title: `Kembalikan sisa DP ${rp(po.balance)}?`, showCancelButton: true, confirmButtonText: 'Kembalikan', cancelButtonText: 'Nanti', focusConfirm: false,
+            html: `<p class="text-sm text-stone-500 mb-3">${esc(po.customer_name)} · ${esc(po.doc_no)}<br>DP ${rp(po.deposit)}, terpakai ${rp(po.used)}. Pre-order ditandai selesai.</p>${po.items.length > 1 ? `<p class="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-3 text-left">Pesanan ini berisi ${po.items.length} judul. Pastikan semuanya sudah diambil.</p>` : ''}<label class="label text-left">Dikembalikan lewat</label>${this.methodSelect('st-method')}`,
+            didOpen: () => { const c = this.methods().find(m => m.type === 'cash'); if (c) $('#st-method').value = c.code; },
+            preConfirm: () => ({ method: $('#st-method').value })
+        });
+        if (!r.isConfirmed) return;
+        const method = r.value.method;
+        if (this.isCash(method) && !POS.shift) return Shift.openDialog();
+        try {
+            const { amount } = await API.post(`/t/preorders/${po.id}/settle`, { id: uuid(), method, shift_id: POS.shift ? POS.shift.id : null, ...(ap.staff_id ? { approval: { staff_id: ap.staff_id, pin: ap.pin } } : {}) });
+            toast(`Kembalikan ${rp(amount)} ke pelanggan`, 'success', 5000);
+            this.printRefund(po, amount, method, { note: 'Harga buku lebih rendah dari DP' });
+            if (after) after();
+        } catch (e) { errorDialog(e); }
+    },
+
+    /** Setelah bayar dengan DP: tawarkan pengembalian bila DP lebih besar dari belanja. */
+    async offerSettle(order, box) {
+        const p = (order.payments || []).find(x => x.method === 'deposit' && x.ref);
+        if (!p || !POS.online) return;
+        try {
+            const { item: po } = await API.get('/t/deposits/lookup?kind=deposit&code=' + encodeURIComponent(p.ref));
+            if (!(po.balance > 0) || !['open', 'ready'].includes(po.status) || !box.isConnected) return;
+            box.innerHTML = `<div class="mt-4 p-3 rounded-xl bg-amber-50 text-amber-900 text-sm w-full"><div>Sisa DP ${esc(po.doc_no)}</div><div class="text-xl font-extrabold">${rp(po.balance)}</div><button class="btn-primary w-full mt-2"><i class="fas fa-hand-holding-dollar"></i>Kembalikan sisa DP</button>${po.items.length > 1 ? '<div class="text-xs mt-2">Masih ada judul yang belum diambil? Biarkan, DP tetap tersimpan.</div>' : ''}</div>`;
+            $('button', box).onclick = () => this.settle(po, () => { box.innerHTML = '<div class="mt-4 text-sm text-emerald-700"><i class="fas fa-check mr-1"></i>Sisa DP sudah dikembalikan</div>'; });
+        } catch { /* tetap bisa dikembalikan dari daftar pre-order */ }
+    },
+
+    /** Bukti pengembalian DP dengan kolom tanda tangan. */
+    printRefund(po, amount, method, { note = '', forfeit = 0 } = {}) {
+        const L = this.head('BUKTI PENGEMBALIAN DP');
+        L.push({ t: 'row', l: 'No.', r: po.doc_no }, { t: 'row', l: 'Pemesan', r: po.customer_name }, { t: 'row', l: 'HP', r: po.phone }, { t: 'row', l: 'Waktu', r: fmtDateTime(Date.now()) }, { t: 'row', l: 'Kasir', r: POS.staff.name }, { t: 'hr' });
+        L.push({ t: 'row', l: 'DP diterima', r: rp(po.deposit) });
+        if (po.used) L.push({ t: 'row', l: 'Terpakai belanja', r: rp(po.used) });
+        if (forfeit) L.push({ t: 'row', l: 'Hangus', r: rp(forfeit) });
+        L.push({ t: 'row', l: `Dikembalikan (${(POS.idx.method[method] || {}).name || method})`, r: rp(amount), bold: true });
+        if (note) L.push({ t: 'text', s: note });
+        L.push({ t: 'hr' }, { t: 'row', l: 'Penerima', r: 'Kasir' }, { t: 'feed' }, { t: 'feed' }, { t: 'row', l: '(..............)', r: '(..............)' }, { t: 'feed' });
+        Printer.print({ label: 'Pengembalian DP ' + po.doc_no, lines: L, drawer: this.isCash(method) }).catch(e => toast('Gagal cetak: ' + e.message, 'error'));
     },
 
     /** Bukti pre-order (struk). paid = DP yang baru diterima. */

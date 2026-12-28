@@ -59,15 +59,28 @@ BO.page('deposits', {
                 <td class="text-sm min-w-[220px]">${po.items.map(i => `${i.qty}× ${esc(i.title)}`).join("<br>")}${po.note ? `<div class="text-xs text-stone-400">${esc(po.note)}</div>` : ''}</td><td class="text-xs">${esc(BO.outletName(po.outlet_id))}</td>
                 <td><span class="badge whitespace-nowrap ${PO_ST[po.status][1]}">${PO_ST[po.status][0]}</span>${po.due_date ? `<div class="text-xs text-stone-400">perkiraan ${fmtDay(po.due_date)}</div>` : ''}${po.order_no ? `<div class="text-xs text-stone-400">${esc(po.order_no)}</div>` : ''}${po.cancel_reason ? `<div class="text-xs text-stone-400">${po.cancel_mode === 'forfeit' ? 'DP hangus' : po.cancel_mode === 'refund' ? 'DP dikembalikan' : ''} · ${esc(po.cancel_reason)}</div>` : ''}</td>
                 <td class="text-right whitespace-nowrap"><b>${rp(po.balance)}</b><div class="text-xs text-stone-400">dari ${rp(po.deposit)}</div></td>
-                <td class="whitespace-nowrap">${['open', 'ready'].includes(po.status) ? `${po.status === 'open' ? `<button data-ready="${po.id}" class="btn-light !py-1 text-xs" title="Barang datang"><i class="fas fa-box-open"></i></button>` : ''}${po.balance === 0 ? `<button data-done="${po.id}" class="btn-light !py-1 text-xs" title="Tandai selesai"><i class="fas fa-check"></i></button>` : ''}<button data-cancel="${po.id}" class="btn-light !py-1 text-xs text-red-600" title="Batalkan"><i class="fas fa-ban"></i></button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="text-center text-stone-400 py-8">Tidak ada pre-order</td></tr>'}
+                <td class="whitespace-nowrap">${['open', 'ready'].includes(po.status) ? `${po.status === 'open' ? `<button data-ready="${po.id}" class="btn-light !py-1 text-xs" title="Barang datang"><i class="fas fa-box-open"></i></button>` : ''}${po.balance === 0 ? `<button data-done="${po.id}" class="btn-light !py-1 text-xs" title="Tandai selesai"><i class="fas fa-check"></i></button>` : ''}${po.used > 0 && po.balance > 0 ? `<button data-settle="${po.id}" class="btn-light !py-1 text-xs"><i class="fas fa-hand-holding-dollar"></i>Kembalikan sisa DP</button>` : ''}<button data-cancel="${po.id}" class="btn-light !py-1 text-xs text-red-600" title="Batalkan"><i class="fas fa-ban"></i></button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="text-center text-stone-400 py-8">Tidak ada pre-order</td></tr>'}
             </tbody></table></div></div><p class="text-xs text-stone-500 mt-2">Pre-order baru, tambah DP & pengambilan dilakukan di kasir (tablet) → Order → <b>Pre-order & Voucher</b>.</p>`;
         const find = id => items.find(x => x.id === id);
         $$('#d-body [data-ready]').forEach(b => b.onclick = () => this.poStatusSet(find(b.dataset.ready), 'ready'));
         $$('#d-body [data-done]').forEach(b => b.onclick = () => this.poStatusSet(find(b.dataset.done), 'done'));
+        $$('#d-body [data-settle]').forEach(b => b.onclick = () => this.settlePo(find(b.dataset.settle)));
         $$('#d-body [data-cancel]').forEach(b => b.onclick = () => this.cancelPo(find(b.dataset.cancel)));
     },
     async poStatusSet(po, status) {
         try { await API.post(`/t/preorders/${po.id}/status`, { status }); toast(status === 'ready' ? 'Ditandai sudah datang — kabari pelanggan dari kasir/WA' : 'Pre-order selesai', 'success'); this.load(); } catch (e) { errorDialog(e); }
+    },
+    /** Buku sudah diambil, DP lebih besar dari harganya: kembalikan sisanya (non-tunai) */
+    settlePo(po) {
+        BO.form({
+            title: `Kembalikan sisa DP ${po.doc_no}`,
+            fields: [
+                { type: 'html', html: `<p class="text-sm">Sisa DP <b>${rp(po.balance)}</b> (DP ${rp(po.deposit)}, terpakai ${rp(po.used)}). Pre-order ditandai selesai.</p>` },
+                { name: 'method', label: 'Dikembalikan lewat', type: 'select', options: this.methods().map(x => ({ value: x.code, label: x.name })), help: 'Pengembalian tunai dilakukan dari kasir (tablet) agar tercatat di laci shift.' }
+            ],
+            submitText: 'Kembalikan',
+            onSubmit: async f => { await API.post(`/t/preorders/${po.id}/settle`, { ...f, id: uuid() }); toast('Sisa DP dicatat kembali ke pelanggan', 'success'); this.load(); }
+        });
     },
     cancelPo(po) {
         const m = this.methods();
@@ -77,6 +90,7 @@ BO.page('deposits', {
                 { name: 'reason', label: 'Alasan', required: true, maxlength: 200 },
                 ...(po.balance > 0 ? [
                     { name: 'mode', label: `DP ${rp(po.balance)}`, type: 'select', options: [{ value: 'refund', label: 'Dikembalikan (non-tunai, mis. transfer)' }, { value: 'forfeit', label: 'Hangus (sesuai kesepakatan)' }], value: 'refund' },
+                    { name: 'amount', label: 'Nominal dikembalikan', type: 'number', min: 1, max: po.balance, value: po.balance, help: 'Bila kurang dari DP, selisihnya dicatat hangus. Diabaikan bila memilih Hangus.' },
                     { name: 'method', label: 'Dikembalikan lewat', type: 'select', options: m.map(x => ({ value: x.code, label: x.name })), help: 'Pengembalian tunai dilakukan dari kasir (tablet) agar tercatat di laci shift.' }
                 ] : [])
             ],

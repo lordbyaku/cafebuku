@@ -469,6 +469,62 @@ await t('I2 batal pre-order: kasir butuh PIN manager, DP tunai dikembalikan dari
     assert.equal(s.deposit_cash_out, 20000);
     assert.equal(s.expected_cash, 300000 + s.cash_sales + s.cash_in - s.cash_out - s.refund_cash - s.return_cash + s.deposit_cash_in - s.deposit_cash_out);
 });
+await t('I2b sisa DP: buku lebih murah dari DP → sisa dikembalikan tunai; batal dengan pengembalian sebagian', async () => {
+    const sh = randomUUID();
+    expectOk(await one(K2, op('shift.open', null, { shift_id: sh, opening_cash: 100000 })));
+    const mk = async (dp, method = 'cash') => (await ok('POST', '/t/preorders', { id: randomUUID(), customer_name: 'Bu Tini', phone: '0812000444', items: [{ title: 'Peta Kuno', qty: 1, price: 100000 }], deposit: dp, method, shift_id: sh }, K2)).item;
+    const cash = { method: 'cash', shift_id: sh };
+    const a1 = await mk(100000);
+    await fail('POST', `/t/preorders/${a1.id}/settle`, { ...cash, ...APV2 }, K2, 400); // buku belum diambil
+    const sale = expectOk(await sell(K2, sh, pPeta, 1, [{ method: 'deposit', amount: 60000, ref: a1.doc_no }])).order;
+    assert.equal((await call('POST', `/t/preorders/${a1.id}/settle`, cash, K2)).data.code, 'approval_required');
+    await fail('POST', `/t/preorders/${a1.id}/settle`, { method: 'cash' }, U, 400); // tunai hanya dari kasir
+    const id = randomUUID();
+    const r = await ok('POST', `/t/preorders/${a1.id}/settle`, { id, ...cash, ...APV2 }, K2);
+    assert.equal(r.amount, 40000); assert.equal(r.item.status, 'done'); assert.equal(r.item.balance, 0);
+    assert.equal((await ok('POST', `/t/preorders/${a1.id}/settle`, { id, ...cash, ...APV2 }, K2)).amount, 0, 'permintaan terulang tidak mengeluarkan uang lagi');
+    await fail('POST', `/t/preorders/${a1.id}/settle`, { id: randomUUID(), ...cash, ...APV2 }, K2, 400);
+    // refund transaksinya: yang kembali ke DP hanya 60.000 (40.000 sudah diterima pelanggan)
+    expectOk(await one(K2, op('order.refund', sale.id, { reason: 'uji', ...APV2 })));
+    assert.equal((await ok('GET', `/t/deposits/lookup?kind=deposit&code=${a1.doc_no}`, null, K2)).item.balance, 60000);
+    await ok('POST', `/t/preorders/${a1.id}/cancel`, { reason: 'uji', mode: 'refund', ...cash, ...APV2 }, K2);
+    const a2 = await mk(50000);
+    for (const amount of [0, 50001]) await fail('POST', `/t/preorders/${a2.id}/cancel`, { reason: 'x', mode: 'refund', amount, ...cash, ...APV2 }, K2, 400);
+    await ok('POST', `/t/preorders/${a2.id}/cancel`, { reason: 'batal', mode: 'refund', amount: 35000, ...cash, ...APV2 }, K2);
+    const mv = (await ok('GET', '/t/deposits/summary', null, U)).moves.filter(m => m.ref === a2.id);
+    assert.equal(mv.find(m => m.type === 'refund').amount, 35000); assert.equal(mv.find(m => m.type === 'forfeit').amount, 15000);
+    const s = expectOk(await one(K2, op('shift.close', null, { shift_id: sh, closing_cash: 0 }))).shift.summary;
+    assert.equal(s.deposit_cash_in, 150000); assert.equal(s.deposit_cash_out, 40000 + 60000 + 35000);
+    assert.equal(s.expected_cash, 100000 + 150000 - 135000);
+});
+await t('I2c faktur: judul lama dicocokkan, judul baru didaftarkan, langsung jadi PO lalu diterima', async () => {
+    const base = { supplier_id: supOwned.id, ownership: 'owned' };
+    const rows = [
+        { name: 'nama di faktur beda', barcode: pPeta.barcode, qty: '2', cost: '31.000' },
+        { name: 'Buku Faktur Baru', isbn: '978-602-291-662-8', qty: '5', price: 'Rp 100.000', discount: '35%', category: 'Kategori Faktur' },
+        { name: 'ISBN Salah Cetak', isbn: '978-602-291-662-9', qty: '3', price: '50000', cost: '30000' },
+        { name: 'Buku Faktur Baru', isbn: '9786022916628', qty: '1', price: '100000', discount: '0.35' }];
+    const bads = await ok('POST', '/t/products/resolve', { ...base, rows: [{ name: 'Tanpa Harga', qty: 1 }, { isbn: '9.78602E+12', name: 'X', qty: 1, price: 1, cost: 1 }, { name: 'Y', price: 10, cost: 5 }] }, U);
+    assert.equal(bads.saved, false); assert.deepEqual(bads.errors.map(e => e.line), [2, 3, 4]);
+    const dry = await ok('POST', '/t/products/resolve', { ...base, rows, dry_run: true }, U);
+    assert.deepEqual([dry.match, dry.create, dry.saved, dry.errors.length], [1, 2, false, 0]);
+    const r = await ok('POST', '/t/products/resolve', { ...base, rows }, U);
+    assert.equal(r.saved, true); assert.ok(r.items.every(x => x.product_id));
+    const baru = r.items.find(x => x.name === 'Buku Faktur Baru');
+    assert.equal(baru.qty, 6); assert.equal(baru.cost, 65000); assert.equal(baru.barcode, '9786022916628');
+    assert.equal(r.items.find(x => x.name === 'ISBN Salah Cetak').barcode, '9786022916629');
+    assert.equal((await ok('GET', '/t/products/' + pPeta.id, null, U)).item.name, 'Peta Kuno', 'data katalog tidak ditimpa faktur');
+    assert.equal((await ok('POST', '/t/products/resolve', { ...base, rows, dry_run: true }, U)).create, 0, 'impor ulang tidak membuat judul ganda');
+    const items = r.items.map(x => ({ product_id: x.product_id, qty: x.qty, cost: x.cost }));
+    const d = (await ok('POST', '/t/stock-docs/po', { outlet_id: o2.id, ...base, items }, U)).item;
+    assert.equal(d.total, 2 * 31000 + 6 * 65000 + 3 * 30000);
+    const g = (await ok('POST', '/t/stock-docs/grn', { po_id: d.id, items }, U)).item;
+    assert.equal(g.total, d.total);
+    const got = await ok('GET', '/t/products/' + baru.product_id, null, U);
+    assert.equal(got.item.cost, 65000); assert.equal(got.stock.find(x => x.outlet_id === o2.id).qty, 6);
+    await fail('POST', '/t/stock-docs/po', { outlet_id: o2.id, supplier_id: supConsign.id, ownership: 'consign', items: [{ product_id: pPeta.id, qty: 1, cost: 1 }] }, U, 400);
+    await fail('POST', '/t/products/resolve', { ...base, rows }, K1, 403);
+});
 let sh1b;
 await t('I3 voucher: jual tunai, pakai bertahap di outlet lain, saldo kurang ditolak, refund order mengembalikan saldo', async () => {
     sh1b = randomUUID();

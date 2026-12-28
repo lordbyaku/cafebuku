@@ -165,7 +165,7 @@ const OrdersView = {
     async render() {
         const el = $('#view-orders');
         const open = [...POS.orders.values()].sort((a, b) => a.opened_at - b.opened_at);
-        el.innerHTML = `<div class="h-full flex flex-col p-4"><div class="flex items-center gap-2 mb-4"><div class="inline-flex bg-stone-200/70 rounded-xl p-1"><button data-tab="open" class="tab ${this.tab === 'open' ? 'active' : ''}">Order terbuka (${open.length})</button><button data-tab="history" class="tab ${this.tab === 'history' ? 'active' : ''}">Riwayat hari ini</button></div>
+        el.innerHTML = `<div class="h-full flex flex-col p-4"><div class="flex flex-wrap items-center gap-2 mb-4"><div class="inline-flex bg-stone-200/70 rounded-xl p-1"><button data-tab="open" class="tab ${this.tab === 'open' ? 'active' : ''}">Order terbuka (${open.length})</button><button data-tab="history" class="tab ${this.tab === 'history' ? 'active' : ''}">Riwayat</button></div>
             <span class="ml-auto"></span>
             ${Deposits.available() && POS.can('pay') ? '<button id="ov-deposit" class="btn-outline"><i class="fas fa-clipboard-list"></i>Pre-order & Voucher</button>' : ''}
             ${WebOrders.available() ? '<button id="ov-web" class="btn-outline"><i class="fas fa-globe"></i>Pesanan website</button>' : ''}
@@ -189,25 +189,97 @@ const OrdersView = {
             $$('[data-o]', body).forEach(b => b.onclick = () => OrderView.open(b.dataset.o));
             return;
         }
-        // Riwayat: gabungan data server (jika online) & lokal
-        const bd = businessDate(Date.now(), POS.outlet.tz_offset_min, POS.outlet.day_cutoff_hour);
-        let list = (await IDB.all('orders')).filter(o => o.status !== 'open' && o.business_date === bd && o.outlet_id === POS.outlet.id);
-        if (POS.online) {
-            try {
-                const r = await API.get(`/t/orders?status=history&date=${bd}`);
-                const ids = new Set(r.items.map(o => o.id));
-                list = [...r.items.filter(o => o.status !== 'open' && o.status !== 'merged'), ...list.filter(o => !ids.has(o.id))];
-            } catch { }
-        }
-        list.sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
-        const tone = { paid: 'bg-emerald-50 text-emerald-700', void: 'bg-red-50 text-red-600', refunded: 'bg-amber-50 text-amber-700' };
-        body.innerHTML = list.length ? `<div class="card overflow-hidden"><table class="tbl whitespace-nowrap"><thead><tr><th>Waktu</th><th>No.</th><th>Channel</th><th>Meja/Pelanggan</th><th>Bayar</th><th>Status</th><th class="text-right">Total</th><th></th></tr></thead><tbody>
-            ${list.map(o => `<tr><td>${fmtTime(o.closed_at)}</td><td class="font-mono text-xs">${esc(o.order_no)}</td><td>${esc((POS.idx.channel[o.channel] || {}).name || o.channel)}</td><td>${esc(o.table_name ? 'Meja ' + o.table_name : o.customer_name || '-')}</td>
-                <td>${esc((o.payments || []).map(p => p.name).join(', '))}</td><td><span class="badge ${tone[o.status] || 'bg-stone-100'}">${ORDER_STATUS[o.status] || o.status}</span></td><td class="text-right font-semibold">${rp((o.totals ? o.totals.total : 0) + (o.rounding || 0))}</td>
-                <td class="text-right">${o.status === 'paid' ? `<button class="btn-light !py-1.5" data-rp="${esc(o.id)}"><i class="fas fa-print"></i></button> ${POS.can('refund') || POS.can('pay') ? `${o.items.some(i => i.product_id && i.status !== 'void') ? `<button class="btn-light !py-1.5" data-rt="${esc(o.id)}">Retur</button> ` : ''}${(o.returns || []).length ? '' : `<button class="btn-danger !py-1.5" data-rf="${esc(o.id)}">Refund</button>`}` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>`
-            : '<div class="text-center text-stone-400 py-20">Belum ada transaksi hari ini</div>';
-        $$('[data-rp]', body).forEach(b => b.onclick = () => Payment.reprint(list.find(o => o.id === b.dataset.rp)));
-        $$('[data-rf]', body).forEach(b => b.onclick = () => Payment.refund(list.find(o => o.id === b.dataset.rf)));
-        $$('[data-rt]', body).forEach(b => b.onclick = () => Returns.dialog(list.find(o => o.id === b.dataset.rt)));
+        await this.history(body);
+    },
+
+    // ---------------------------------------------------------------- riwayat 7 hari terakhir
+    HIST_TONE: { paid: 'bg-emerald-50 text-emerald-700', void: 'bg-red-50 text-red-600', refunded: 'bg-amber-50 text-amber-700' },
+    chName(o) { return (POS.idx.channel[o.channel] || {}).name || o.channel; },
+    who(o) { return o.table_name ? 'Meja ' + o.table_name : o.customer_name || ''; },
+    sum(o) { return (o.totals ? o.totals.total : 0) + (o.rounding || 0); },
+
+    async history(body) {
+        const today = businessDate(Date.now(), POS.outlet.tz_offset_min, POS.outlet.day_cutoff_hour);
+        const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(today + 'T00:00:00Z') - i * 86400000).toISOString().slice(0, 10));
+        if (!days.includes(this.day)) this.day = today;
+        body.innerHTML = `<div class="flex flex-wrap gap-2 mb-3"><select id="oh-day" class="input !w-auto">${days.map((d, i) => `<option value="${d}" ${d === this.day ? 'selected' : ''}>${i === 0 ? 'Hari ini' : i === 1 ? 'Kemarin' : fmtDay(d)}</option>`).join('')}</select>
+            <div class="relative flex-1 min-w-[200px]"><i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"></i><input id="oh-q" class="input pl-9" placeholder="Cari no. struk, pelanggan, atau barang" value="${esc(this.q || '')}"></div></div><div id="oh-list"><div class="py-16 text-center text-stone-400"><i class="fas fa-spinner fa-spin text-2xl"></i></div></div>`;
+        const load = async () => {
+            const day = this.day, box = $('#oh-list');
+            let list = (await IDB.all('orders')).filter(o => o.status !== 'open' && o.status !== 'merged' && o.business_date === day && o.outlet_id === POS.outlet.id), partial = !POS.online;
+            if (POS.online) {
+                try {
+                    const r = await API.get(`/t/orders?status=history&date=${day}`);
+                    const ids = new Set(r.items.map(o => o.id));
+                    list = [...r.items.filter(o => o.status !== 'open' && o.status !== 'merged'), ...list.filter(o => !ids.has(o.id))];
+                } catch { partial = true; }
+            }
+            if (day !== this.day || !box.isConnected) return; // tanggal sudah diganti
+            this.list = list.sort((x, y) => (y.closed_at || 0) - (x.closed_at || 0));
+            this.partial = partial;
+            this.drawHistory();
+        };
+        $('#oh-day').onchange = e => { this.day = e.target.value; $('#oh-list').innerHTML = '<div class="py-16 text-center text-stone-400"><i class="fas fa-spinner fa-spin text-2xl"></i></div>'; load(); };
+        $('#oh-q').oninput = debounce(e => { this.q = e.target.value; this.drawHistory(); }, 200);
+        $('#oh-q').onkeydown = e => { if (e.key === 'Enter' && e.target.value.trim() && !this.filtered().length) this.findNo(e.target.value.trim()); };
+        await load();
+    },
+
+    filtered() {
+        const q = (this.q || '').trim().toLowerCase();
+        if (!q) return this.list || [];
+        return (this.list || []).filter(o => [o.order_no, o.customer_name, this.who(o), ...o.items.filter(i => i.status !== 'void').map(i => i.name)].some(v => String(v || '').toLowerCase().includes(q)));
+    },
+
+    drawHistory() {
+        const box = $('#oh-list');
+        if (!box) return;
+        const list = this.filtered(), q = (this.q || '').trim();
+        box.innerHTML = (this.partial ? '<p class="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-2">Sedang offline. Yang tampil hanya transaksi yang tersimpan di perangkat ini.</p>' : '') + (list.length ? `<div class="card overflow-x-auto"><table class="tbl whitespace-nowrap"><thead><tr><th>Waktu</th><th>No.</th><th>Channel</th><th>Meja/Pelanggan</th><th>Bayar</th><th>Status</th><th class="text-right">Total</th><th></th></tr></thead><tbody>
+            ${list.map(o => `<tr data-det="${esc(o.id)}" class="cursor-pointer hover:bg-stone-50"><td>${fmtTime(o.closed_at)}</td><td><button class="font-mono text-xs underline decoration-stone-300">${esc(o.order_no)}</button></td><td>${esc(this.chName(o))}</td><td>${esc(this.who(o) || '-')}</td>
+                <td>${esc((o.payments || []).map(p => p.name).join(', '))}</td><td><span class="badge ${this.HIST_TONE[o.status] || 'bg-stone-100'}">${ORDER_STATUS[o.status] || o.status}</span>${(o.returns || []).length ? ' <span class="badge bg-amber-50 text-amber-700">Ada retur</span>' : ''}</td><td class="text-right font-semibold">${rp(this.sum(o))}</td>
+                <td class="text-right text-stone-400"><i class="fas fa-chevron-right"></i></td></tr>`).join('')}</tbody></table></div>`
+            : `<div class="text-center text-stone-400 py-16">${q ? `Tidak ada yang cocok di tanggal ini${POS.online ? '<div class="mt-3"><button id="oh-find" class="btn-light">Cari nomor struk ini di semua tanggal</button></div>' : ''}` : 'Belum ada transaksi di tanggal ini'}</div>`);
+        $$('[data-det]', box).forEach(tr => tr.onclick = () => this.detail(this.list.find(o => o.id === tr.dataset.det)));
+        const f = $('#oh-find'); if (f) f.onclick = () => this.findNo(q);
+    },
+
+    async findNo(no) {
+        if (!POS.online) return;
+        try { this.detail((await API.get(`/t/order-lookup?outlet=${POS.outlet.id}&no=${encodeURIComponent(no)}`)).order); } catch (e) { errorDialog(e); }
+    },
+
+    /** Detail satu transaksi: isi, potongan, cara bayar, kasir, retur/refund + aksi. */
+    detail(o) {
+        if (!o) return;
+        const tt = o.totals || {}, st = POS.idx.staff[o.closed_by || o.staff_id];
+        const row = (l, r, cls = '') => `<div class="flex justify-between gap-3 ${cls}"><span>${l}</span><span class="whitespace-nowrap">${r}</span></div>`;
+        const info = [['Waktu', fmtDateTime(o.closed_at)], ['Kasir', esc(st ? st.name : '-')], ['Channel', esc(this.chName(o))], ...(o.table_name ? [['Meja', esc(o.table_name)]] : []), ...(o.guests ? [['Tamu', o.guests]] : []), ...(o.customer_name ? [['Pelanggan', esc(o.customer_name)]] : []), ...(o.offline ? [['Catatan', 'Dibuat saat offline']] : [])];
+        const paid = o.status === 'paid', mgr = POS.can('refund') || POS.can('pay');
+        const canReturn = paid && mgr && o.items.some(i => i.product_id && i.status !== 'void' && i.qty - (i.returned_qty || 0) > 0);
+        const taxCafe = tt.tax_cafe ?? tt.tax;
+        POS.modal({
+            title: `<span class="font-mono">${esc(o.order_no)}</span> <span class="badge ${this.HIST_TONE[o.status] || 'bg-stone-100'}">${ORDER_STATUS[o.status] || o.status}</span>`, size: 'max-w-xl',
+            body: `<div class="text-sm" id="od-body"><div class="grid grid-cols-2 sm:grid-cols-3 gap-3">${info.map(([l, v]) => `<div><div class="text-xs text-stone-500">${l}</div><b>${v}</b></div>`).join('')}</div>
+                <div class="border-t border-stone-200 my-3"></div>
+                <div class="space-y-2">${o.items.map(i => `<div class="flex justify-between gap-3 ${i.status === 'void' ? 'text-stone-400' : ''}"><div class="min-w-0"><div class="${i.status === 'void' ? 'line-through' : 'font-semibold'}">${i.qty}× ${esc(i.name)}</div>
+                    ${i.bundle && i.bundle.length ? `<div class="text-xs text-stone-500">${esc(i.bundle.map(c => (c.qty > 1 ? c.qty + '× ' : '') + c.name).join(', '))}</div>` : i.mods && i.mods.length ? `<div class="text-xs text-stone-500">${esc(i.mods.map(m => m.name).join(', '))}</div>` : ''}
+                    ${i.note ? `<div class="text-xs text-amber-700">${esc(i.note)}</div>` : ''}${i.status === 'void' ? `<div class="text-xs text-red-500">Dibatalkan${i.void_reason ? ': ' + esc(i.void_reason) : ''}</div>` : ''}${i.discount && i.status !== 'void' ? `<div class="text-xs text-red-600">Diskon ${rp(i.discount)}</div>` : ''}${i.returned_qty ? `<div class="text-xs text-amber-700">Diretur ${i.returned_qty}</div>` : ''}</div>
+                    <div class="text-right whitespace-nowrap ${i.status === 'void' ? 'line-through' : ''}">${rp(i.price * i.qty)}<div class="text-xs text-stone-500">@ ${rp(i.price)}</div></div></div>`).join('')}</div>
+                <div class="border-t border-stone-200 my-3"></div>
+                <div class="space-y-1">${row('Subtotal', rp(tt.subtotal))}
+                    ${tt.order_discount ? row(esc(o.discount && o.discount.name || 'Diskon'), '-' + rp(tt.order_discount), 'text-red-600') : ''}${tt.service ? row('Service', rp(tt.service)) : ''}
+                    ${taxCafe ? row(esc(POS.outlet.tax_label || 'Pajak'), rp(taxCafe)) : ''}${tt.tax_book ? row(esc(POS.outlet.retail_tax_label || 'PPN'), rp(tt.tax_book)) : ''}${o.rounding ? row('Pembulatan', rp(o.rounding)) : ''}
+                    ${row('Total', rp(this.sum(o)), 'text-lg font-extrabold')}
+                    ${(o.payments || []).map(p => row(esc(p.name) + (p.ref ? ` <span class="font-mono text-xs">${esc(p.ref)}</span>` : ''), rp(p.amount), 'text-stone-500')).join('')}${o.change ? row('Kembalian', rp(o.change), 'text-stone-500') : ''}</div>
+                ${(o.returns || []).map(r => `<div class="mt-3 p-3 rounded-xl bg-amber-50 text-amber-900 text-xs">Retur <b class="font-mono">${esc(r.id)}</b> ${rp(r.amount)}${r.reason ? ' · ' + esc(r.reason) : ''}</div>`).join('')}
+                ${o.status === 'refunded' ? `<div class="mt-3 p-3 rounded-xl bg-amber-50 text-amber-900 text-xs">Refund ${fmtDateTime(o.refunded_at)}${o.refund_reason ? ': ' + esc(o.refund_reason) : ''}</div>` : ''}
+                ${o.status === 'void' ? `<div class="mt-3 p-3 rounded-xl bg-red-50 text-red-700 text-xs">Dibatalkan${o.void_reason ? ': ' + esc(o.void_reason) : ''}</div>` : ''}</div>`,
+            foot: `<span class="flex-1"></span>${paid && mgr && !(o.returns || []).length ? '<button id="od-refund" class="btn-danger">Refund</button>' : ''}${canReturn ? '<button id="od-return" class="btn-light">Retur</button>' : ''}${paid ? '<button id="od-print" class="btn-primary"><i class="fas fa-print"></i>Cetak ulang</button>' : ''}`
+        });
+        const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+        on('#od-print', () => Payment.reprint(o));
+        on('#od-return', () => Returns.dialog(o));
+        on('#od-refund', () => { POS.closeModal(); Payment.refund(o); });
     }
 };

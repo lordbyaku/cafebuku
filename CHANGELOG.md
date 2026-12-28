@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.0] — 2026-12-28
+### Pre-order
+- **Kembalikan sisa DP**: bila harga buku lebih murah dari DP, sisanya bisa dikembalikan tunai (dari laci shift) atau non-tunai. Ditawarkan otomatis setelah pembayaran, dan ada di daftar pre-order. Dari Back Office hanya non-tunai.
+- Batal pre-order bisa mengembalikan sebagian DP; selisihnya dicatat hangus.
+- Bukti pengembalian DP tercetak dengan kolom tanda tangan penerima dan kasir.
+### PO & penerimaan
+- Judul yang belum ada **didaftarkan langsung di form** PO/penerimaan. Kode yang belum dikenal langsung membuka form judul baru; harga beli bisa dihitung dari diskon supplier. ISBN tidak valid tetap diterima sebagai barcode.
+- **Tempel / impor faktur Excel**: judul lama dicocokkan (data katalog tidak ditimpa), judul baru didaftarkan, semua diperiksa dulu sebelum disimpan.
+- PO menolak campuran barang beli putus dan titipan (sebelumnya baru ditolak saat barang diterima, sehingga PO macet).
+### Kasir
+- **Riwayat transaksi bisa diklik** untuk melihat detail lengkap. Pilihan 7 hari terakhir, pencarian nomor/pelanggan/barang, dan cari nomor struk di semua tanggal. Cetak ulang, Retur, dan Refund pindah ke dalam detail.
+### Diuji
+- Unit test 51/51, buku & kafe 32/32, toko online 32/32, regresi ReLa 133/133 di database terpisah.
+
 ## [1.4.0] — 2026-12-23
 ### Toko online: tampilan bisa diedit sendiri
 - Tab baru **Toko Online → Tampilan website** (pemilik): 5 tema warna, logo, judul & kalimat beranda, pengumuman, banner promo (gambar, link, tanggal tampil), rak buku pilihan, dan isi halaman Cara belanja, Retur, Privasi. Kalimat pembuka & pengumuman pindah ke tab ini dari Pengaturan toko.

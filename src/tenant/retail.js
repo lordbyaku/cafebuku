@@ -85,6 +85,87 @@ const catalogRow = (p, s) => ({
     q: freeQty(s), op: s ? s.price : null, sh: s ? s.shelf : '', mn: Retail.minOf(p, s)
 });
 
+/** Angka dari Excel/tempelan: "Rp 89.000", "89.000,00", "48333.333" → bilangan bulat. Kosong → null, tidak dikenali → NaN. */
+export function amountOf(v) {
+    const raw = String(v ?? '').trim();
+    if (!raw || raw === '-') return null;
+    if (/^\d{4,}\.\d+$/.test(raw) || /^\d+\.\d{4,}$/.test(raw)) return Math.round(Number(raw));
+    if (!/^(rp\.?\s*)?\d[\d.,\s]*$/i.test(raw)) return NaN;
+    return Number(raw.replace(/^rp\.?/i, '').replace(/[.,]\d{1,2}$/, '').replace(/\D/g, ''));
+}
+/** Diskon faktur: "35%", "35", "32,5", 0.35 (sel persen Excel) → persen. */
+export function percentOf(v) {
+    const raw = String(v ?? '').trim();
+    if (!raw || raw === '-') return null;
+    const n = Number(raw.replace('%', '').replace(',', '.').trim());
+    if (!Number.isFinite(n) || n < 0) return NaN;
+    const p = !raw.includes('%') && n > 0 && n < 1 ? n * 100 : n;
+    return p < 100 ? p : NaN;
+}
+
+/** Cocokkan baris faktur dengan katalog. Mengembalikan baris siap pakai (product_id null = judul baru) dan daftar kesalahan. */
+export function resolveRows(t, rows, { own, supId }) {
+    const code = r => {
+        const raw = String(r.isbn || '').trim() || String(r.barcode || '').trim();
+        const isbn = Retail.isbn13(raw);
+        // ISBN salah cetak tetap dipakai sebagai barcode, karena itulah yang terbaca pemindai
+        return { raw, isbn, barcode: String(r.barcode || '').replace(/\s+/g, '') || isbn || raw.replace(/[\s-]/g, '') };
+    };
+    const codes = [...new Set(rows.flatMap(r => { const c = code(r); return [c.isbn, c.barcode]; }).filter(Boolean))];
+    const found = chunked(codes, part => t.db.all(`SELECT id, barcode, isbn FROM products WHERE barcode IN (${inList(part.length)}) OR isbn IN (${inList(part.length)})`, ...part, ...part), 45);
+    const byCode = new Map(found.flatMap(p => [[p.isbn, p.id], [p.barcode, p.id]]).filter(([k]) => k));
+    const names = [...new Set(rows.filter(r => !code(r).raw).map(r => String(r.name || '').trim().toLowerCase()).filter(Boolean))];
+    const byName = new Map();
+    for (const p of chunked(names, part => t.db.all(`SELECT id, lower(name) AS k FROM products WHERE is_active = 1 AND lower(name) IN (${inList(part.length)})`, ...part))) byName.set(p.k, byName.has(p.k) ? null : p.id);
+    const ids = [...new Set([...byCode.values(), ...byName.values()].filter(Boolean))];
+    const prods = new Map(chunked(ids, part => t.db.all(`SELECT * FROM products WHERE id IN (${inList(part.length)})`, ...part)).map(p => [p.id, p]));
+
+    const errors = [], merged = new Map();
+    rows.forEach((r, i) => {
+        const line = Math.max(1, Math.round(Number(r._line)) || i + 2);
+        const err = error => { errors.push({ line, error }); };
+        const c = code(r), name = String(r.name || '').trim();
+        if (/^\d+([.,]\d+)?e\+?\d+$/i.test(c.raw)) return err(`Kode "${c.raw}" terpotong oleh Excel. Ubah format kolom ISBN menjadi Teks lalu isi ulang`);
+        if (c.barcode.length > 40) return err('Barcode lebih dari 40 karakter');
+        if (!name && !c.raw) return err('Judul dan ISBN kosong');
+        const lname = name.toLowerCase();
+        if (!c.raw && byName.get(lname) === null) return err(`Ada lebih dari satu "${name}" di katalog. Isi ISBN/barcode-nya`);
+        const id = (c.isbn && byCode.get(c.isbn)) || byCode.get(c.barcode) || (!c.raw && byName.get(lname)) || null;
+        const p = id ? prods.get(id) : null;
+        const qty = amountOf(r.qty), price = amountOf(r.price), net = amountOf(r.cost), disc = percentOf(r.discount);
+        if (!Number.isInteger(qty) || qty < 1 || qty > 100000) return err('Jumlah kosong atau tidak valid');
+        if (Number.isNaN(price) || price > 100000000) return err(`Harga jual tidak valid: "${String(r.price).slice(0, 20)}"`);
+        if (Number.isNaN(net) || net > 100000000) return err(`Harga beli tidak valid: "${String(r.cost).slice(0, 20)}"`);
+        if (Number.isNaN(disc)) return err(`Diskon tidak valid: "${String(r.discount).slice(0, 20)}"`);
+        const base = price || (p ? p.price : 0);
+        let cost = net !== null ? net : disc !== null && base ? Math.round(base * (1 - disc / 100)) : p ? Math.round(p.cost || 0) : null;
+        if (own === 'consign' && cost === null) cost = 0;
+        if (p) {
+            if (!p.is_active) return err(`"${p.name}" nonaktif di katalog. Aktifkan dulu di Katalog Buku`);
+            if (p.ownership !== own) return err(`"${p.name}" berstatus ${p.ownership === 'consign' ? 'konsinyasi' : 'beli putus'}, pisahkan dokumennya`);
+            if (own === 'consign' && p.supplier_id !== supId) return err(`"${p.name}" adalah titipan supplier lain`);
+        } else {
+            if (!name) return err(`Kode ${c.raw} belum ada di katalog. Isi judulnya`);
+            if (name.length > 160) return err('Judul lebih dari 160 karakter');
+            if (!price) return err(`"${name}" belum ada di katalog. Isi harga jualnya`);
+            if (cost === null) return err(`"${name}": isi harga beli atau diskon`);
+        }
+        const key = p ? 'p' + p.id : 'n' + (c.barcode || name).toLowerCase(), prev = merged.get(key);
+        if (prev) { // judul yang sama di dua baris faktur
+            if (prev.cost !== cost) return err(`"${prev.name}" muncul dua kali dengan harga beli berbeda. Gabungkan dulu`);
+            prev.qty += qty;
+            return undefined;
+        }
+        merged.set(key, {
+            product_id: p ? p.id : null, isNew: !p, name: p ? p.name : name, barcode: p ? p.barcode : c.barcode, isbn: c.isbn, qty, cost, price: p ? p.price : price,
+            author: String(r.author || '').trim().slice(0, 160), publisher: String(r.publisher || '').trim().slice(0, 100), category: String(r.category || '').trim().slice(0, 60),
+            kind: /^(atk|merch|non.?buku|alat)/i.test(String(r.kind || '').trim()) ? 'merch' : 'book'
+        });
+        return undefined;
+    });
+    return { items: [...merged.values()], errors };
+}
+
 export function registerRetail(router) {
     // ---------------------------------------------------------------- sinkron katalog tablet (delta)
     // since = penanda dari sinkron sebelumnya (ms). Halaman 2000 baris; tablet mengulang sampai done.
@@ -371,6 +452,41 @@ export function registerRetail(router) {
         });
         audit(t, outletId, 'product_import', null, a, { create: summary.create, update: summary.update, stock_rows: summary.stock_rows });
         return { ...summary, saved: true };
+    });
+
+    // ---------------------------------------------------------------- baris faktur/surat jalan → baris PO/penerimaan
+    // Judul yang sudah ada dipakai apa adanya (harga & data katalog TIDAK diubah); yang belum ada didaftarkan. Stok tidak berubah di sini.
+    router.on('POST', '/products/resolve', async (t, req, a) => {
+        requirePerm(a, 'inventory');
+        const body = await readJson(req, 3_000_000);
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        if (!rows.length) throw bad('Tidak ada baris');
+        if (rows.length > 1000) throw bad('Maksimal 1000 baris per dokumen');
+        const own = body.ownership === 'consign' ? 'consign' : 'owned';
+        if (own === 'consign') requireFeature(t, 'consign');
+        const supId = Number(body.supplier_id) || null;
+        if (!supId) throw bad('Pilih supplier');
+        checkSupplierKind(t, supId, own);
+        const { items, errors } = resolveRows(t, rows, { own, supId });
+        const summary = { errors, create: items.filter(x => !x.product_id).length, match: items.filter(x => x.product_id).length };
+        const out = () => items.map(({ product_id, name, barcode, qty, cost, price, isNew }) => ({ product_id, name, barcode, qty, cost, price, isNew }));
+        if (errors.length || body.dry_run) return { ...summary, items: out(), saved: false };
+        t.ctx.storage.transactionSync(() => {
+            const cats = new Map(t.db.all('SELECT id, name FROM product_categories').map(c => [c.name.trim().toLowerCase(), c.id]));
+            let sort = Number(t.db.val('SELECT COALESCE(MAX(sort), 0) FROM product_categories'));
+            for (const x of items) {
+                if (x.product_id) continue;
+                const k = x.category.toLowerCase();
+                if (k && !cats.has(k)) cats.set(k, t.db.insert('product_categories', { name: x.category, kind: x.kind, color: '#0ea5e9', sort: ++sort }).id);
+                x.barcode = x.barcode || nextInternalCode(t);
+                x.product_id = t.db.insert('products', {
+                    name: x.name, isbn: x.isbn, barcode: x.barcode, author: x.author, publisher: x.publisher, kind: x.kind, category_id: k ? cats.get(k) : null,
+                    price: x.price, cost: own === 'owned' ? x.cost : 0, ownership: own, supplier_id: supId, created_at: now(), updated_at: now()
+                }).id;
+            }
+        });
+        if (summary.create) audit(t, null, 'product_import', null, a, { create: summary.create, update: 0, source: 'faktur' });
+        return { ...summary, items: out(), saved: true };
     });
 
     // ---------------------------------------------------------------- stok per outlet (daftar)

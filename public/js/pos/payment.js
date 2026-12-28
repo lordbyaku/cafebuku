@@ -193,11 +193,13 @@ const Payment = {
                 <div class="text-stone-500 mt-1">Kembalian</div><div class="text-4xl font-extrabold text-emerald-600">${rp(o.change)}</div>
                 ${o.points_earned ? `<div class="mt-2 text-amber-600 text-sm"><i class="fas fa-star"></i> +${o.points_earned} poin</div>` : ''}
                 ${!POS.online ? '<div class="mt-2 text-xs text-amber-700"><i class="fas fa-wifi mr-1"></i>Tersimpan offline, akan disinkronkan otomatis</div>' : ''}
+                <div id="dn-dp" class="w-full"></div>
                 <div class="grid grid-cols-2 gap-2 mt-6 w-full"><button id="dn-print" class="btn-light py-3"><i class="fas fa-print"></i>Cetak</button><button id="dn-wa" class="btn-light py-3"><i class="fab fa-whatsapp"></i>WhatsApp</button></div>
                 <button id="dn-new" class="btn-primary w-full mt-2 py-3">Order baru</button></div>
                 <div class="bg-stone-100 rounded-2xl p-4 max-h-[60vh] overflow-y-auto thin-scroll"><div class="bg-white p-4 font-mono text-[11px] leading-snug shadow-sm">${Receipt.toHtml(Receipt.order(o, this.receiptCtx(o)))}</div></div></div>`
         });
         $('#dn-print').onclick = () => this.print(o, true);
+        Deposits.offerSettle(o, $('#dn-dp'));
         $('#dn-wa').onclick = () => this.shareWa(o);
         $('#dn-new').onclick = () => { POS.closeModal(); OrderView.newOrder(); };
     },

@@ -13,11 +13,34 @@ const docBadge = s => { const x = DOC_STATUS[s] || [s, 'bg-stone-100']; return `
 
 /**
  * Editor baris produk untuk dokumen stok: cari judul/scan barcode → baris; qty (+ harga beli). opts: {cost, signed, stock(outletId), lines}
+ * opts.create = { own(), sup(), outlet } → judul yang belum ada bisa didaftarkan di sini, juga lewat tempel/impor faktur.
  * Mengembalikan { get(): [{product_id, qty, cost}] }.
  */
+const INVOICE_COLS = {
+    'judul': 'name', 'judul buku': 'name', 'nama': 'name', 'nama barang': 'name', 'nama buku': 'name', 'isbn': 'isbn', 'barcode': 'barcode', 'kode': 'barcode', 'kode barang': 'barcode',
+    'jumlah': 'qty', 'qty': 'qty', 'kuantitas': 'qty', 'eks': 'qty', 'eksemplar': 'qty', 'banyaknya': 'qty',
+    'harga beli': 'cost', 'harga nett': 'cost', 'harga net': 'cost', 'harga netto': 'cost', 'nett': 'cost', 'netto': 'cost', 'diskon': 'discount', 'disc': 'discount', 'disk': 'discount', 'rabat': 'discount',
+    'harga jual': 'price', 'harga': 'price', 'harga bruto': 'price', 'pengarang': 'author', 'penulis': 'author', 'penerbit': 'publisher', 'kategori': 'category', 'jenis': 'kind'
+};
+const invoiceKey = h => INVOICE_COLS[String(h || '').toLowerCase().replace(/\*|%|\(.*?\)/g, '').replace(/\./g, '').replace(/\s+/g, ' ').trim()] || null;
+/** Tabel (baris pertama yang memuat Judul/ISBN dan Jumlah = judul kolom) → baris faktur */
+function invoiceRows(rows, lines) {
+    const hi = rows.findIndex(r => { const k = r.map(invoiceKey); return k.includes('qty') && (k.includes('name') || k.includes('isbn') || k.includes('barcode')); });
+    if (hi < 0) throw new Error('Judul kolom tidak ditemukan. Sertakan baris judul kolom, minimal Judul (atau ISBN) dan Jumlah.');
+    const head = rows[hi].map(invoiceKey), out = [];
+    for (let i = hi + 1; i < rows.length; i++) {
+        const o = { _line: lines ? lines[i] : i + 1 };
+        head.forEach((k, j) => { if (k && o[k] === undefined) o[k] = String(rows[i][j] ?? '').trim(); });
+        if (!o.name && !o.isbn && !o.barcode) continue; // baris kosong / baris total di bawah faktur
+        out.push(o);
+    }
+    if (!out.length) throw new Error('Tidak ada baris barang di bawah judul kolom');
+    return { rows: out, unknown: rows[hi].filter((h, j) => !head[j] && String(h || '').trim()).map(h => String(h).trim()) };
+}
 function LineEditor(el, opts = {}) {
     const lines = new Map((opts.lines || []).map(l => [l.product_id, { ...l }]));
     el.innerHTML = `<div class="relative"><i class="fas fa-barcode absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"></i><input data-le-q class="input pl-9" placeholder="Scan barcode/ISBN atau ketik judul lalu pilih"><div data-le-dd class="hidden absolute z-40 left-0 right-0 top-12 card shadow-xl max-h-72 overflow-y-auto thin-scroll"></div></div>
+        ${opts.create ? '<div class="flex flex-wrap gap-2 mt-2"><button type="button" class="btn-light !py-1.5 text-xs" data-le-new><i class="fas fa-plus"></i>Daftarkan judul baru</button><button type="button" class="btn-light !py-1.5 text-xs" data-le-paste><i class="fas fa-file-import"></i>Tempel / impor faktur Excel</button></div><div data-le-panel></div>' : ''}
         <div class="mt-2 border border-stone-200 rounded-xl overflow-hidden"><table class="tbl text-sm"><thead><tr><th>Judul</th>${opts.stockLabel ? `<th class="text-right">${opts.stockLabel}</th>` : ''}<th class="text-right w-28">${opts.qtyLabel || 'Jumlah'}</th>${opts.cost ? '<th class="text-right w-36">Harga beli/unit</th><th class="text-right">Subtotal</th>' : ''}<th class="w-8"></th></tr></thead><tbody data-le-rows></tbody></table></div>
         <div data-le-sum class="text-right text-sm mt-1 text-stone-500"></div>`;
     const q = el.querySelector('[data-le-q]'), dd = el.querySelector('[data-le-dd]'), tb = el.querySelector('[data-le-rows]');
@@ -38,11 +61,12 @@ function LineEditor(el, opts = {}) {
         const ls = [...lines.values()];
         el.querySelector('[data-le-sum]').innerHTML = ls.length ? `${ls.length} judul · ${num(ls.reduce((s, l) => s + (Number(l.qty) || 0), 0))} eks${opts.cost ? ` · total <b>${rp(ls.reduce((s, l) => s + (l.qty || 0) * (l.cost || 0), 0))}</b>` : ''}` : '';
     };
-    const add = async p => {
+    const add = async (p, x) => {
         const cur = lines.get(p.id);
-        if (cur) cur.qty = (Number(cur.qty) || 0) + 1;
+        if (cur && x) { cur.qty = (Number(cur.qty) || 0) + x.qty; if (opts.cost) cur.cost = x.cost; }
+        else if (cur) cur.qty = (Number(cur.qty) || 0) + 1;
         else {
-            const l = { product_id: p.id, name: p.name, barcode: p.barcode, qty: opts.defaultQty ?? 1, cost: Math.round(p.cost || 0), hint: p.ownership === 'consign' ? 'konsinyasi' : '' };
+            const l = { product_id: p.id, name: p.name, barcode: p.barcode, qty: opts.defaultQty ?? 1, cost: Math.round(p.cost || 0), hint: p.ownership === 'consign' ? 'konsinyasi' : '', ...(x || {}) };
             if (opts.stock) l.stock = await opts.stock(p.id).catch(() => null);
             lines.set(p.id, l);
         }
@@ -62,14 +86,126 @@ function LineEditor(el, opts = {}) {
         const exact = r.find(x => x.barcode === term || x.isbn === term || x.sku === term) || (/^\d{8,}$/.test(term.replace(/-/g, '')) && r.length === 1 ? r[0] : null);
         if (exact) { beep(); return add(exact); }
         if (r.length === 1) return add(r[0]);
-        show(r);
+        if (!r.length && opts.create && /^[\dXx-]{8,}$/.test(term)) { dd.classList.add('hidden'); return newTitle(term); } // kode belum dikenal → langsung daftarkan
+        show(r, term);
     });
-    const show = r => {
-        dd.innerHTML = r.length ? r.map(x => `<button type="button" class="w-full text-left px-3 py-2 hover:bg-stone-50 border-b border-stone-100" data-p="${x.id}"><div class="font-semibold text-sm truncate">${esc(x.name)}</div><div class="text-[11px] text-stone-500">${esc(x.author || '')} · <span class="font-mono">${esc(x.barcode)}</span> · stok ${num(x.stock)}${x.ownership === 'consign' ? ' · konsinyasi' : ''}</div></button>`).join('') : '<div class="p-3 text-sm text-stone-400">Tidak ditemukan</div>';
+    const show = (r, term = '') => {
+        dd.innerHTML = r.length ? r.map(x => `<button type="button" class="w-full text-left px-3 py-2 hover:bg-stone-50 border-b border-stone-100" data-p="${x.id}"><div class="font-semibold text-sm truncate">${esc(x.name)}</div><div class="text-[11px] text-stone-500">${esc(x.author || '')} · <span class="font-mono">${esc(x.barcode)}</span> · stok ${num(x.stock)}${x.ownership === 'consign' ? ' · konsinyasi' : ''}</div></button>`).join('') : `<div class="p-3 text-sm text-stone-500">${opts.missing || 'Tidak ditemukan'}</div>${opts.create ? '<button type="button" data-new class="w-full text-left px-3 py-2.5 border-t border-stone-100 text-brand-600 font-semibold text-sm hover:bg-stone-50"><i class="fas fa-plus mr-1"></i>Daftarkan "' + esc(term) + '" sebagai judul baru</button>' : ''}`;
+        const nb = dd.querySelector('[data-new]'); if (nb) nb.onclick = () => { dd.classList.add('hidden'); newTitle(term); };
         dd.classList.remove('hidden');
         $$('[data-p]', dd).forEach(b => b.onclick = () => add(r.find(x => x.id === Number(b.dataset.p))));
     };
-    q.oninput = debounce(async () => { const term = q.value.trim(); if (term.length < 2 || /^\d+$/.test(term)) { dd.classList.add('hidden'); return; } show(await search(term)); }, 300);
+    q.oninput = debounce(async () => { const term = q.value.trim(); if (term.length < 2 || /^\d+$/.test(term)) { dd.classList.add('hidden'); return; } const r = await search(term); if (q.value.trim() === term) show(r, term); }, 300);
+
+    // ---- daftarkan judul baru tanpa meninggalkan dokumen
+    const panel = el.querySelector('[data-le-panel]');
+    const closePanel = () => { panel.innerHTML = ''; q.value = ''; q.focus(); };
+    const newTitle = term => {
+        const isCode = /^[\dXx\s-]{8,}$/.test(term || ''), code = isCode ? term.replace(/[\s-]/g, '') : '';
+        const cons = opts.create.own() === 'consign';
+        panel.innerHTML = `<div class="mt-2 p-3 rounded-xl border-2 border-brand-500 bg-white"><div class="flex items-center gap-2 mb-2"><b class="text-sm flex-1">Judul baru${cons ? ' (titipan)' : ''}</b><span data-n-msg class="text-xs text-stone-500"></span></div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div class="col-span-2"><label class="label">ISBN / barcode</label><div class="flex gap-1"><input data-n="code" class="input" maxlength="40" value="${esc(code)}" placeholder="Kosong = kode otomatis"><button type="button" data-n-look class="btn-light !px-3" title="Isi dari ISBN"><i class="fas fa-wand-magic-sparkles"></i></button></div></div>
+                <div class="col-span-2"><label class="label">Judul *</label><input data-n="name" class="input" maxlength="160" value="${esc(isCode ? '' : term || '')}"></div>
+                <div class="col-span-2 sm:col-span-1"><label class="label">Pengarang</label><input data-n="author" class="input" maxlength="160"></div>
+                <div class="col-span-2 sm:col-span-1"><label class="label">Penerbit</label><input data-n="publisher" class="input" maxlength="100"></div>
+                <div><label class="label">Kategori</label><select data-n="category_id" class="input"><option value="">-</option>${(BO.meta.product_categories || []).filter(c => c.is_active).map(c => `<option value="${c.id}" data-kind="${esc(c.kind)}">${esc(c.name)}</option>`).join('')}</select></div>
+                <div><label class="label">Jenis</label><select data-n="kind" class="input"><option value="book">Buku</option><option value="merch">ATK / non-buku</option></select></div>
+                <div><label class="label">Harga jual *</label><input data-n="price" type="number" min="1" class="input"></div>
+                <div><label class="label">Diskon supplier %</label><input data-n="disc" type="number" min="0" max="99" step="any" class="input" placeholder="opsional"></div>
+                <div><label class="label">Harga beli${cons ? '' : ' *'}</label><input data-n="cost" type="number" min="0" class="input"></div>
+                <div><label class="label">Jumlah *</label><input data-n="qty" type="number" min="1" class="input" value="${opts.defaultQty ?? 1}"></div></div>
+            <div class="flex justify-end gap-2 mt-3"><button type="button" class="btn-light" data-n-x>Batal</button><button type="button" class="btn-primary" data-n-ok><i class="fas fa-check"></i>Daftarkan & tambah ke baris</button></div></div>`;
+        const f = k => panel.querySelector(`[data-n="${k}"]`), msg = panel.querySelector('[data-n-msg]'), okBtn = panel.querySelector('[data-n-ok]');
+        const calc = () => { const p = Number(f('price').value), d = f('disc').value; if (p && d !== '') f('cost').value = Math.round(p * (1 - Number(d) / 100)); };
+        f('price').oninput = f('disc').oninput = calc;
+        f('category_id').onchange = e => { const k = e.target.selectedOptions[0].dataset.kind; if (k) f('kind').value = k; };
+        const look = async () => {
+            const isbn = Retail.isbn13(f('code').value);
+            if (!isbn) { msg.textContent = f('code').value ? 'Bukan ISBN yang valid, dipakai sebagai barcode' : ''; return; }
+            msg.innerHTML = '<i class="fas fa-spinner fa-spin"></i> mencari data buku';
+            try {
+                const r = await API.get('/t/products/lookup?isbn=' + isbn);
+                if (!msg.isConnected) return;
+                if (r.existing) { msg.textContent = `Sudah ada di katalog: "${r.existing.name}"`; return; }
+                for (const k of ['name', 'author', 'publisher']) if (r[k] && !f(k).value) f(k).value = r[k];
+                msg.textContent = r.found ? `Terisi dari ${r.source}. Cocokkan dengan bukunya` : 'Data tidak ditemukan, isi manual';
+            } catch { if (msg.isConnected) msg.textContent = 'Data tidak ditemukan, isi manual'; }
+        };
+        panel.querySelector('[data-n-look]').onclick = look;
+        panel.querySelector('[data-n-x]').onclick = closePanel;
+        okBtn.onclick = async () => {
+            const own = opts.create.own(), sup = opts.create.sup(), qty = Math.round(Number(f('qty').value)), price = Math.round(Number(f('price').value) || 0), name = f('name').value.trim(), raw = f('code').value.replace(/[\s-]/g, '');
+            if (!sup) return toast('Pilih supplier dulu', 'error');
+            if (!name) { f('name').focus(); return toast('Isi judul', 'error'); }
+            if (!(price > 0)) { f('price').focus(); return toast('Isi harga jual', 'error'); }
+            if (own !== 'consign' && f('cost').value === '') { f('cost').focus(); return toast('Isi harga beli atau diskon supplier', 'error'); }
+            if (!(qty > 0)) { f('qty').focus(); return toast('Isi jumlah', 'error'); }
+            const cost = Math.round(Number(f('cost').value) || 0), isbn = Retail.isbn13(raw);
+            okBtn.disabled = true;
+            try {
+                const { item } = await API.post('/t/products', { name, author: f('author').value.trim(), publisher: f('publisher').value.trim(), category_id: Number(f('category_id').value) || null, kind: f('kind').value, isbn, barcode: isbn || raw, price, cost: own === 'consign' ? 0 : cost, ownership: own, supplier_id: sup });
+                await add(item, { qty, cost, hint: 'judul baru' });
+                closePanel();
+                toast(`"${item.name}" terdaftar`, 'success');
+            } catch (e) { errorDialog(e); } finally { okBtn.disabled = false; }
+        };
+        if (isCode) look();
+        f(isCode ? 'name' : 'price').focus();
+        panel.scrollIntoView({ block: 'nearest' });
+    };
+
+    // ---- tempel / impor faktur
+    const pasteInvoice = () => {
+        panel.innerHTML = `<div class="mt-2 p-3 rounded-xl border-2 border-brand-500 bg-white text-sm"><b>Tempel atau impor faktur</b>
+            <p class="text-xs text-stone-500 mt-1">Salin tabel dari Excel <b>beserta judul kolomnya</b>, lalu tempel di sini. Kolom: <b>Judul</b> atau <b>ISBN</b>, <b>Jumlah</b>, <b>Harga jual</b>, <b>Harga beli</b> atau <b>Diskon %</b>. Boleh ditambah Pengarang, Penerbit, Kategori, Jenis (Buku/ATK).</p>
+            <textarea data-p-text rows="5" class="input mt-2 font-mono text-xs" placeholder="Judul&#9;ISBN&#9;Jumlah&#9;Harga jual&#9;Diskon %"></textarea>
+            <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="btn-primary" data-p-check>Periksa</button><label class="btn-light cursor-pointer"><i class="fas fa-file-excel"></i>Pilih berkas<input data-p-file type="file" accept=".xlsx,.csv" class="hidden"></label><button type="button" class="btn-light" data-p-tpl><i class="fas fa-download"></i>Template</button><button type="button" class="btn-light ml-auto" data-n-x>Batal</button></div><div data-p-res class="mt-2"></div></div>`;
+        const g = k => panel.querySelector(`[data-p-${k}]`), res = g('res');
+        const body = (rows, dry) => ({ rows, ownership: opts.create.own(), supplier_id: opts.create.sup(), dry_run: dry });
+        const check = async table => {
+            res.innerHTML = '<div class="p-3 rounded-xl bg-stone-50">Memeriksa…</div>';
+            try {
+                const { rows, unknown } = invoiceRows(table.rows, table.lines);
+                const r = await API.post('/t/products/resolve', body(rows, true));
+                const note = unknown.length ? `<div class="text-xs text-amber-700 mt-1">Kolom yang tidak dipakai: ${esc(unknown.join(', '))}</div>` : '';
+                if (r.errors.length) { res.innerHTML = `<div class="p-3 rounded-xl bg-red-50 text-red-700"><b>${r.errors.length} baris perlu diperbaiki</b> (belum ada yang disimpan)<ul class="mt-1 text-xs max-h-40 overflow-y-auto thin-scroll">${r.errors.slice(0, 200).map(e => `<li>Baris ${e.line}: ${esc(e.error)}</li>`).join('')}</ul>${note}</div>`; return; }
+                res.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 text-emerald-900"><b>${num(r.match)}</b> judul sudah ada, <b>${num(r.create)}</b> judul baru, ${num(r.items.reduce((s, x) => s + x.qty, 0))} eks${opts.cost ? ', total ' + rp(r.items.reduce((s, x) => s + x.qty * x.cost, 0)) : ''}.${note}
+                    ${r.create ? `<ul class="mt-1 text-xs max-h-32 overflow-y-auto thin-scroll">${r.items.filter(x => x.isNew).slice(0, 200).map(x => `<li>Baru: ${esc(x.name)} · jual ${rp(x.price)} · beli ${rp(x.cost)}</li>`).join('')}</ul>` : ''}</div>
+                    <button type="button" class="btn-primary w-full mt-2" data-p-go><i class="fas fa-check"></i>${r.create ? `Daftarkan ${num(r.create)} judul baru & masukkan` : 'Masukkan'} ${num(r.items.length)} baris</button>`;
+                const go = g('go');
+                go.onclick = async () => {
+                    go.disabled = true;
+                    try {
+                        const s = await API.post('/t/products/resolve', body(rows, false));
+                        if (!s.saved) throw new Error('Data berubah sejak diperiksa. Klik Periksa lagi.');
+                        for (const x of s.items) {
+                            const cur = lines.get(x.product_id);
+                            if (cur) { cur.qty = (Number(cur.qty) || 0) + x.qty; cur.cost = x.cost; }
+                            else lines.set(x.product_id, { product_id: x.product_id, name: x.name, barcode: x.barcode, qty: x.qty, cost: x.cost, stock: x.isNew ? 0 : undefined, hint: x.isNew ? 'judul baru' : '' });
+                        }
+                        draw(); closePanel();
+                        toast(`${num(s.items.length)} baris masuk`, 'success');
+                        if (s.create) BO.meta = await API.get('/t/meta'); // kategori baru
+                    } catch (e) { go.disabled = false; errorDialog(e); }
+                };
+            } catch (e) { res.innerHTML = `<div class="p-3 rounded-xl bg-red-50 text-red-700">${esc(e.message)}</div>`; }
+        };
+        panel.querySelector('[data-n-x]').onclick = closePanel;
+        g('check').onclick = () => { const v = g('text').value; if (!v.trim()) return toast('Tempel tabelnya dulu'); check({ rows: parseCSV(v), lines: null }); };
+        g('file').onchange = async e => {
+            const file = e.target.files[0]; e.target.value = '';
+            if (!file) return;
+            try { check(/\.csv$/i.test(file.name) ? { rows: parseCSV(await file.text()), lines: null } : await BO.pages.menu.readXlsx.call(BO.pages.menu, file)); } catch (err) { errorDialog(err); }
+        };
+        g('tpl').onclick = () => XlsxReport.download('template-faktur-buku.xlsx', {
+            title: 'Template Faktur Pembelian Buku', meta: ['Hapus baris contoh. Isi Harga beli ATAU Diskon %. Judul yang sudah ada di katalog cukup ISBN dan jumlahnya.'],
+            sheets: [{ name: 'Faktur', rows: [{ name: 'Contoh Novel Senja', isbn: '9780306406157', qty: 5, price: 89000, discount: 35, cost: '', author: 'Nama Pengarang', publisher: 'Nama Penerbit', category: 'Fiksi', kind: 'Buku' }],
+                cols: [['Judul', 'name'], ['ISBN', 'isbn'], ['Jumlah', 'qty', 'int'], ['Harga jual', 'price', 'money'], ['Diskon %', 'discount'], ['Harga beli', 'cost', 'money'], ['Pengarang', 'author'], ['Penerbit', 'publisher'], ['Kategori', 'category'], ['Jenis', 'kind']].map(([label, key, type]) => ({ label, key, type })) }]
+        }).catch(errorDialog);
+        g('text').focus();
+    };
+    if (opts.create) { el.querySelector('[data-le-new]').onclick = () => newTitle(q.value.trim()); el.querySelector('[data-le-paste]').onclick = pasteInvoice; }
     document.addEventListener('click', e => { if (!el.contains(e.target)) dd.classList.add('hidden'); });
     draw();
     return { get: () => [...lines.values()].map(l => ({ product_id: l.product_id, qty: Number(l.qty), ...(opts.cost ? { cost: Number(l.cost) || 0 } : {}) })).filter(l => l.qty), lines, draw, add };
@@ -229,7 +365,7 @@ BO.page('bookstock', {
                 <div class="flex gap-2 mb-2"><button type="button" class="btn-light !py-1.5 text-xs" id="po-reorder"><i class="fas fa-wand-magic-sparkles"></i>Isi dari saran pemesanan ulang</button></div>
                 <div id="po-lines"></div>`
         });
-        const le = LineEditor($('#po-lines'), { cost: true, defaultQty: 5, stockLabel: 'Stok', stock: this.stockOf(this.outlet()) });
+        const le = LineEditor($('#po-lines'), { cost: true, defaultQty: 5, stockLabel: 'Stok', stock: this.stockOf(this.outlet()), create: { own: () => $('#po-own').value, sup: () => Number($('#po-sup').value) || null } });
         this.bindOwn($('#po-own'), $('#po-sup'));
         $('#po-reorder').onclick = async () => {
             try {
@@ -272,7 +408,10 @@ BO.page('bookstock', {
                 <div><label class="label">No. faktur/surat jalan</label><input id="gr-inv" class="input" maxlength="60"></div></div>
                 <div id="gr-lines"></div><p class="text-xs text-stone-500 mt-2">Beli putus: HPP judul dihitung ulang (rata-rata tertimbang) & hutang supplier dicatat dengan jatuh tempo sesuai termin. Titipan: stok bertambah tanpa hutang — hak supplier dihitung saat terjual.</p>`
         });
-        const le = LineEditor($('#gr-lines'), { cost: true, lines, accept: po ? x => po.items.some(i => i.product_id === x.id) : null });
+        const le = LineEditor($('#gr-lines'), {
+            cost: true, lines, accept: po ? x => po.items.some(i => i.product_id === x.id) : null,
+            ...(po ? { missing: `Tidak ada di ${esc(po.doc_no)}. Barang di luar PO dicatat lewat Penerimaan langsung.` } : { create: { own: () => $('#gr-own').value, sup: () => Number($('#gr-sup').value) || null } })
+        });
         this.bindOwn($('#gr-own'), $('#gr-sup'));
         $('#bo-modal-foot').insertAdjacentHTML('beforeend', '<button type="button" class="btn-primary" id="gr-save"><i class="fas fa-check"></i>Posting penerimaan</button>');
         $('#gr-save').onclick = async () => {

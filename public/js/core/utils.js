@@ -128,7 +128,7 @@ function downloadCSV(name, rows, columns) {
 function parseCSV(text) {
     text = String(text || '').replace(/^\uFEFF/, '');
     const first = text.split(/\r?\n/)[0] || '';
-    const sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
+    const sep = first.includes('\t') ? '\t' : (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
     const rows = [];
     let row = [], cell = '', q = false;
     for (let i = 0; i < text.length; i++) {

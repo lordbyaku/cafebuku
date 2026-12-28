@@ -494,7 +494,7 @@
                     <ul><li>Dengan printer thermal tersambung, struk <b>tercetak otomatis</b> dan laci kas terbuka (jika ada pembayaran tunai).</li>
                     <li>Tombol <b>Cetak</b> untuk salinan, <b>WhatsApp</b> untuk mengirim struk teks ke pelanggan.</li>
                     <li><b>Pre-bill</b> (bill sementara untuk tamu dine-in): tab Meja → pilih meja → <b>Pre-bill</b>, atau keranjang → Lainnya → Cetak pre-bill. Meja berubah status menjadi <span class="badge bg-red-50 text-red-600">Minta bill</span>.</li>
-                    <li>Cetak ulang struk lama: menu nama → <b>Riwayat transaksi</b> → ikon printer.</li></ul>`
+                    <li>Lihat transaksi lama: menu nama → <b>Riwayat transaksi</b>, lalu <b>klik barisnya</b> untuk melihat isi, potongan, cara bayar, dan kasirnya. Dari situ bisa <b>Cetak ulang</b>, Retur, atau Refund. Tersedia 7 hari terakhir; struk yang lebih lama dicari dengan nomornya.</li></ul>`
                 }
             ],
             quiz: [
@@ -534,7 +534,7 @@
                 },
                 {
                     title: 'Refund', html: `
-                    <ol><li>Menu nama → <b>Riwayat transaksi</b> → tombol <b>Refund</b> pada transaksi lunas (atau dari Back Office → Transaksi).</li>
+                    <ol><li>Menu nama → <b>Riwayat transaksi</b> → klik transaksinya → tombol <b>Refund</b> (hanya transaksi lunas; bisa juga dari Back Office → Transaksi).</li>
                     <li>Isi alasan, lalu persetujuan manager.</li>
                     <li>Kembalikan uang ke pelanggan. Jika dibayar tunai, refund mengurangi kas seharusnya di shift berjalan.</li></ol>
                     ${warn('Refund hanya bisa dilakukan saat <b>online</b>.')}`
@@ -766,6 +766,8 @@
                     ${table(['Tab', 'Fungsi'], [
                         ['<b>Pembelian (PO)</b>', 'Pesanan ke supplier. Tombol "Isi dari saran pemesanan ulang" mengisi judul yang perlu dipesan.'],
                         ['<b>Penerimaan</b>', 'Terima dari PO (boleh sebagian) atau langsung. Beli putus → HPP rata-rata & hutang dengan jatuh tempo. Titipan → stok masuk tanpa hutang.'],
+                        ['<b>Judul belum terdaftar</b>', 'Tidak perlu keluar dari PO/penerimaan. Scan kodenya, form <b>Judul baru</b> langsung terbuka; isi harga jual dan harga beli (atau diskon supplier), lalu <b>Daftarkan &amp; tambah ke baris</b>. ISBN yang salah cetak tetap bisa dipakai sebagai barcode.'],
+                        ['<b>Faktur banyak judul</b>', 'Klik <b>Tempel / impor faktur Excel</b>, tempel tabel beserta judul kolomnya (Judul/ISBN, Jumlah, Harga jual, Harga beli atau Diskon %), lalu <b>Periksa</b>. Judul baru didaftarkan sekaligus; data judul lama tidak ditimpa.'],
                         ['<b>Transfer</b>', 'Kirim ke cabang lain: stok asal berkurang (Dikirim); cabang tujuan menekan Terima dan mengisi jumlah yang datang.'],
                         ['<b>Opname</b>', 'Per rak/kategori: scan setiap eksemplar, lalu Posting. Selisih tercatat di kartu stok & Laba-Rugi Buku.'],
                         ['<b>Penyesuaian</b>', 'Rusak, hilang, sampel, koreksi (jumlah negatif untuk mengurangi).'],
@@ -848,7 +850,7 @@
                 },
                 {
                     title: 'Retur & tukar barang', html: `
-                    ${where('Kasir → Order → Retur / Tukar (atau tombol Retur di Riwayat hari ini)')}
+                    ${where('Kasir → Order → Retur / Tukar (atau Riwayat → klik transaksinya → Retur)')}
                     <ol><li>Masukkan nomor order di struk.</li><li>Pilih buku & jumlah, alasan, dan cara pengembalian.</li><li>Kasir tanpa izin refund meminta PIN manager.</li></ol>
                     ${table(['Pengembalian', 'Hasil'], [
                         ['<b>Kredit tukar barang</b>', 'Kode RET… dicetak; pakai metode bayar <b>Tukar barang</b> dan isi kodenya di No. ref'],
@@ -874,12 +876,13 @@
                     <ol><li><b>Pre-order baru</b>: nama, no. HP/WA, judul (boleh belum ada di katalog), perkiraan harga & tanggal datang, DP + cara bayar. Bukti pre-order (PRE-…) tercetak.</li>
                     <li>Pelanggan bisa <b>Tambah DP</b> kapan saja.</li>
                     <li>Buku datang → <b>Barang datang</b> → kirim kabar lewat WhatsApp.</li>
-                    <li>Diambil → <b>Diambil &amp; bayar</b>: scan bukunya, Bayar → metode <b>DP Pre-order</b>, isi nomor PRE-…. DP dipotong otomatis, sisanya dibayar biasa.</li></ol>
+                    <li>Diambil → <b>Diambil &amp; bayar</b>: scan bukunya, Bayar → metode <b>DP Pre-order</b>, isi nomor PRE-…. DP dipotong otomatis, kekurangannya dibayar biasa.</li>
+                    <li>Harga buku <b>lebih murah dari DP</b>? Setelah pembayaran muncul <b>Kembalikan sisa DP</b>. Pilih Tunai, uangnya keluar dari laci shift dan bukti bertanda tangan tercetak. Contoh: DP Rp100.000, buku Rp75.000 → kembali Rp25.000. Bisa juga dilakukan nanti dari daftar pre-order.</li></ol>
                     ${table(['Batal', 'Hasil'], [
-                        ['DP dikembalikan', 'Tunai keluar dari laci shift, atau non-tunai dicatat'],
+                        ['DP dikembalikan', 'Semua atau sebagian (selisihnya hangus). Tunai keluar dari laci shift, atau non-tunai dicatat. Bukti pengembalian tercetak'],
                         ['DP hangus', 'Sesuai kesepakatan; tercatat sebagai pendapatan lain-lain']
                     ])}
-                    ${warn('DP bukan penjualan — baru menjadi penjualan saat buku diambil. DP hanya bisa dipotong di outlet tempat memesan. Kasir tanpa izin refund butuh PIN manager untuk membatalkan.')}`
+                    ${warn('DP bukan penjualan — baru menjadi penjualan saat buku diambil. DP hanya bisa dipotong di outlet tempat memesan. Kasir tanpa izin refund butuh PIN manager untuk membatalkan atau mengembalikan sisa DP.')}`
                 },
                 {
                     title: 'Voucher & gift card', html: `

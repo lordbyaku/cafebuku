@@ -338,11 +338,34 @@ export function registerDeposits(router) {
         const approver = await requireRefund(t, a, b);
         const left = po.deposit - po.used;
         const mode = left > 0 ? (b.mode === 'forfeit' ? 'forfeit' : 'refund') : 'none';
+        // kembali sebagian: amount = yang dikembalikan, selebihnya hangus (kosong = kembali semua)
+        const back = mode !== 'refund' ? 0 : b.amount === undefined || b.amount === null || b.amount === '' ? left : money(b.amount);
+        if (mode === 'refund' && (!back || back > left)) throw bad(`Nominal yang dikembalikan harus Rp1 – Rp${left.toLocaleString('id-ID')}`);
         const pay = mode === 'refund' ? moneyCtx(t, a, po.outlet_id, b.method, b.shift_id) : null;
         t.db.exec("UPDATE preorders SET status = 'cancelled', cancel_mode = ?, cancel_reason = ?, updated_at = ? WHERE id = ?", mode, String(b.reason).slice(0, 200), now(), po.id);
-        if (left > 0) addMove(t, a, { kind: 'preorder', ref: po.id, outlet_id: po.outlet_id, type: mode, amount: left, ...(pay || {}), note: b.reason });
-        audit(t, po.outlet_id, 'preorder_cancel', po.doc_no, a, { mode, amount: left, method: pay && pay.method, reason: b.reason, approved_by: approver });
+        if (back) addMove(t, a, { kind: 'preorder', ref: po.id, outlet_id: po.outlet_id, type: 'refund', amount: back, ...pay, note: b.reason });
+        if (left - back > 0) addMove(t, a, { kind: 'preorder', ref: po.id, outlet_id: po.outlet_id, type: 'forfeit', amount: left - back, note: b.reason });
+        audit(t, po.outlet_id, 'preorder_cancel', po.doc_no, a, { mode, amount: mode === 'refund' ? back : left, ...(mode === 'refund' && back < left ? { forfeit: left - back } : {}), method: pay && pay.method, reason: b.reason, approved_by: approver });
         return { item: preorderRow(t.db.one('SELECT * FROM preorders WHERE id = ?', po.id)) };
+    });
+
+    // Buku sudah diambil dan harganya lebih murah dari DP: sisa DP dikembalikan, pre-order selesai.
+    // deposit dikurangi sebesar uang yang keluar (riwayat lengkap di deposit_moves), jadi saldo tetap = deposit - used.
+    router.on('POST', '/preorders/:id/settle', async (t, req, a, p) => {
+        const b = await readJson(req);
+        const po = loadPo(t, a, p.id);
+        const opId = SAFE_ID.test(String(b.id || '')) ? String(b.id) : null;
+        if (opId && t.db.one("SELECT id FROM deposit_moves WHERE id = ? AND ref = ?", opId, po.id)) return { item: preorderRow(po), amount: 0 }; // permintaan terulang
+        if (!['open', 'ready'].includes(po.status)) throw bad('Pre-order sudah selesai/dibatalkan');
+        if (!(po.used > 0)) throw bad('Buku belum diambil. Potong DP lewat "Diambil & bayar" dulu, atau batalkan pre-order untuk mengembalikan seluruh DP.');
+        const left = po.deposit - po.used;
+        if (!(left > 0)) throw bad('Tidak ada sisa DP');
+        const approver = await requireRefund(t, a, b);
+        const pay = moneyCtx(t, a, po.outlet_id, b.method, b.shift_id);
+        t.db.exec("UPDATE preorders SET deposit = used, status = 'done', updated_at = ? WHERE id = ?", now(), po.id);
+        addMove(t, a, { id: opId, kind: 'preorder', ref: po.id, outlet_id: po.outlet_id, type: 'refund', amount: left, ...pay, note: 'Sisa DP ' + po.doc_no });
+        audit(t, po.outlet_id, 'preorder_settle', po.doc_no, a, { amount: left, method: pay.method, order_no: po.order_no, approved_by: approver });
+        return { item: preorderRow(t.db.one('SELECT * FROM preorders WHERE id = ?', po.id)), amount: left };
     });
 
     // ---- ringkasan titipan pelanggan (kewajiban) & mutasi periode
