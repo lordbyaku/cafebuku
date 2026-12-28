@@ -134,11 +134,13 @@ export function registerReports(router) {
         const cats = Object.fromEntries(t.db.all('SELECT id, name FROM categories').map(c => [c.id, c.name]));
         const bundles = bundleIds(t);
         // bundle_qty = porsi menu ini yang terjual sebagai isi Paket Promo (omzet & HPP tercatat di baris paketnya)
-        const items = t.db.all(`SELECT item_key, MAX(menu_id) AS menu_id, MAX(name) AS name, MAX(category_id) AS category_id, SUM(qty) AS qty, SUM(gross) AS gross, SUM(cost) AS cost, SUM(bundle_qty) AS bundle_qty
-            FROM sales_items_daily WHERE outlet_id IN (${r.ph}) AND business_date BETWEEN ? AND ? GROUP BY item_key HAVING SUM(qty) != 0 OR SUM(bundle_qty) != 0 ORDER BY gross DESC`, ...r.ids, r.from, r.to)
-            .map(i => ({ ...i, category: catName(cats, bundles, i), margin: i.gross - i.cost }));
+        // Buku/ATK memakai kategori katalog buku (product_categories), bukan kategori menu. Join setelah GROUP BY: satu baca per judul.
+        const items = t.db.all(`SELECT g.*, pc.name AS book_category FROM (SELECT item_key, MAX(menu_id) AS menu_id, MAX(product_id) AS product_id, MAX(dept) AS dept, MAX(name) AS name, MAX(category_id) AS category_id, SUM(qty) AS qty, SUM(gross) AS gross, SUM(cost) AS cost, SUM(bundle_qty) AS bundle_qty
+            FROM sales_items_daily WHERE outlet_id IN (${r.ph}) AND business_date BETWEEN ? AND ? GROUP BY item_key HAVING SUM(qty) != 0 OR SUM(bundle_qty) != 0) g
+            LEFT JOIN products p ON p.id = g.product_id LEFT JOIN product_categories pc ON pc.id = p.category_id ORDER BY g.gross DESC`, ...r.ids, r.from, r.to)
+            .map(({ book_category, ...i }) => ({ ...i, category: i.dept === 'book' ? book_category || 'Tanpa kategori' : catName(cats, bundles, i), margin: i.gross - i.cost }));
         const byCat = {};
-        for (const i of items) { const c = (byCat[i.category] ||= { category: i.category, qty: 0, gross: 0, cost: 0 }); c.qty += i.qty; c.gross += i.gross; c.cost += i.cost; }
+        for (const i of items) { const c = (byCat[i.dept + '|' + i.category] ||= { category: i.category, dept: i.dept, qty: 0, gross: 0, cost: 0 }); c.qty += i.qty; c.gross += i.gross; c.cost += i.cost; }
         return { items, categories: Object.values(byCat).sort((x, y) => y.gross - x.gross) };
     });
 

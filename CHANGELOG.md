@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.5.2] — 2026-12-28
+### Laporan
+- Rekap Menu & Kategori: **filter kategori** (Semua kafe, Semua buku & ATK, atau satu kategori) dan **klik judul kolom untuk mengurutkan**. Total, chart, persentase, dan Excel mengikuti saringan.
+- Perbaikan: buku & ATK selalu masuk kategori "Lainnya" di Rekap Menu dan Kategori; sekarang memakai kategori dari Katalog Buku, termasuk untuk transaksi lama.
+
 ## [1.5.1] — 2026-12-28
 ### Pre-order
 - Bayar dengan **DP Pre-order** sekarang menampilkan **daftar DP aktif** di outlet itu, tidak perlu mengetik nomor PRE-…. Pesanan dengan nama atau judul yang sama dengan order tampil paling atas.

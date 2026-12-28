@@ -55,10 +55,53 @@ BO.page('reports', {
         }
     },
     isNum: c => ['money', 'int', 'num', 'pct', 'min'].includes(c.type),
-    table(cols, rows, { total = true, rowCls } = {}) {
+    // Urutkan & filter kategori (Rekap Menu, Kategori). Pilihan tetap dipakai saat periode/outlet diganti.
+    sorts: {}, catFilter: '',
+    catKey: r => r.dept + '|' + r.category,
+    catMatch(r) { return !this.catFilter || this.catFilter === r.dept || this.catFilter === this.catKey(r); },
+    catText() { const [d, c] = this.catFilter.split('|'); return c || { cafe: 'Semua kafe', book: 'Semua buku & ATK' }[d] || ''; },
+    catSelect(categories) {
+        const f = this.catFilter, opt = (v, l) => `<option value="${esc(v)}" ${f === v ? 'selected' : ''}>${esc(l)}</option>`;
+        const keys = new Set(categories.map(this.catKey));
+        const list = f.includes('|') && !keys.has(f) ? [...categories, { dept: f.split('|')[0], category: f.split('|')[1] }] : categories;
+        const both = ['cafe', 'book'].every(d => list.some(c => c.dept === d)) || ['cafe', 'book'].includes(f);
+        const group = (d, label, all) => {
+            const l = list.filter(c => c.dept === d).sort((a, b) => a.category.localeCompare(b.category, 'id'));
+            return l.length || f === d ? `<optgroup label="${label}">${both ? opt(d, all) : ''}${l.map(c => opt(this.catKey(c), c.category)).join('')}</optgroup>` : '';
+        };
+        return `<div class="flex flex-wrap items-center gap-2 mb-3 text-sm"><label for="r-cat" class="text-stone-500">Kategori</label><select id="r-cat" class="input !w-auto !py-2 max-w-full"><option value="">Semua kategori</option>${group('cafe', 'Kafe', 'Semua kafe')}${group('book', 'Toko buku', 'Semua buku & ATK')}</select></div>`;
+    },
+    colVal: (c, r) => c.x ? c.x(r) : r[c.key],
+    sortRows(cols, rows, st) {
+        const c = cols.find(x => x.label === st.label);
+        if (!c) return rows;
+        const empty = v => v === null || v === undefined || v === '';
+        return rows.slice().sort((a, b) => {
+            const x = this.colVal(c, a), y = this.colVal(c, b);
+            if (empty(x) || empty(y)) return empty(x) - empty(y); // kosong selalu di bawah
+            return st.dir * (this.isNum(c) ? x - y : String(x).localeCompare(String(y), 'id', { numeric: true }));
+        });
+    },
+    /** Tabel yang judul kolomnya bisa diketuk untuk mengurutkan. */
+    sortTable(box, key, cols, rows, def) {
+        const st = this.sorts[key] ||= { ...def };
+        if (!cols.some(c => c.label === st.label)) Object.assign(st, def);
+        box.innerHTML = this.table(cols, this.sortRows(cols, rows, st), { sort: st });
+        $$('[data-sort]', box).forEach(b => b.onclick = () => {
+            const label = b.dataset.sort, c = cols.find(x => x.label === label);
+            Object.assign(st, { dir: st.label === label ? -st.dir : this.isNum(c) ? -1 : 1, label });
+            const left = $('.overflow-x-auto', box).scrollLeft;
+            this.sortTable(box, key, cols, rows, def);
+            $('.overflow-x-auto', box).scrollLeft = left;
+            const again = $$('[data-sort]', box).find(x => x.dataset.sort === label); if (again) again.focus({ preventScroll: true });
+        });
+    },
+    sortNote(key) { const s = this.sorts[key]; return `Urutan: ${s.label} (${s.dir > 0 ? 'naik' : 'turun'})`; },
+    table(cols, rows, { total = true, rowCls, sort } = {}) {
+        const head = c => !sort ? esc(c.label) : `<button type="button" data-sort="${esc(c.label)}" class="inline-flex items-center gap-1.5 uppercase font-semibold hover:text-stone-900 ${sort.label === c.label ? 'text-brand-700' : ''}" title="Urutkan">${esc(c.label)}<i class="fas ${sort.label !== c.label ? 'fa-sort text-stone-300' : sort.dir > 0 ? 'fa-sort-up' : 'fa-sort-down'}"></i></button>`;
         const vis = cols.filter(c => !c.exportOnly);
         const sums = total && rows.length && vis.some(c => c.sum) ? Object.fromEntries(vis.filter(c => c.sum).map(c => [c.label, rows.reduce((s, r) => s + (Number(c.x ? c.x(r) : r[c.key]) || 0), 0)])) : null;
-        return `<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="tbl whitespace-nowrap"><thead><tr>${vis.map(c => `<th class="${this.isNum(c) ? 'text-right' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
+        return `<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="tbl whitespace-nowrap"><thead><tr>${vis.map(c => `<th class="${this.isNum(c) ? 'text-right' : ''}"${sort && sort.label === c.label ? ` aria-sort="${sort.dir > 0 ? 'ascending' : 'descending'}"` : ''}>${head(c)}</th>`).join('')}</tr></thead>
             <tbody>${rows.map(r => `<tr class="${rowCls ? rowCls(r) || '' : ''}">${vis.map(c => `<td class="${this.isNum(c) ? 'text-right' : ''} ${c.cls || ''}">${c.html ? c.html(r) : esc(this.fmt(c, r))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${vis.length}" class="text-center text-stone-400 py-8">Tidak ada data pada periode ini</td></tr>`}</tbody>
             ${sums ? `<tfoot><tr class="font-bold bg-stone-50">${vis.map((c, i) => `<td class="${this.isNum(c) ? 'text-right' : ''} border-t border-stone-200 px-3 py-2.5">${c.sum ? esc(this.fmt({ ...c, x: null, key: 'v' }, { v: sums[c.label] })) : i === 0 ? 'Total' : ''}</td>`).join('')}</tr></tfoot>` : ''}</table></div></div>`;
     },
@@ -214,27 +257,33 @@ BO.page('reports', {
             { label: 'Penjualan', key: 'gross', type: 'money', sum: true }, { label: 'HPP', key: 'cost', type: 'money', sum: true },
             { label: 'Margin', key: 'margin', type: 'money', sum: true }, { label: 'Margin %', type: 'pct', x: r => r.gross ? Math.round(r.margin / r.gross * 1000) / 10 : null }
         ];
-        body.innerHTML = (d.items.some(r => r.bundle_qty) ? '<p class="text-sm text-stone-500 mb-3"><i class="fas fa-circle-info mr-1"></i><b>Lewat Paket Promo</b> = porsi menu yang terjual sebagai isi paket (penjualan & HPP-nya tercatat di baris paket). Total produksi dapur = Terjual + Lewat Paket Promo.</p>' : '') + this.table(cols, d.items);
-        this.export = () => this.xlsx('rekap-menu', [{ name: 'Rekap Menu', cols, rows: d.items, freezeCols: 1 }]);
+        body.innerHTML = (d.items.some(r => r.bundle_qty) ? '<p class="text-sm text-stone-500 mb-3"><i class="fas fa-circle-info mr-1"></i><b>Lewat Paket Promo</b> = porsi menu yang terjual sebagai isi paket (penjualan & HPP-nya tercatat di baris paket). Total produksi dapur = Terjual + Lewat Paket Promo.</p>' : '') + this.catSelect(d.categories) + '<div id="r-table"></div>';
+        const draw = () => this.sortTable($('#r-table'), 'items', cols, d.items.filter(r => this.catMatch(r)), { label: 'Penjualan', dir: -1 });
+        $('#r-cat').onchange = e => { this.catFilter = e.target.value; draw(); };
+        draw();
+        this.export = () => this.xlsx('rekap-menu', [{ name: 'Rekap Menu', cols, rows: this.sortRows(cols, d.items.filter(r => this.catMatch(r)), this.sorts.items), freezeCols: 1 }], [...(this.catFilter ? ['Filter kategori: ' + this.catText()] : []), this.sortNote('items')]);
     },
 
     async load_categories(body) {
         const d = await API.get('/t/reports/items?' + BO.qs());
-        const tq = d.categories.reduce((s, c) => s + c.qty, 0) || 1, tg = d.categories.reduce((s, c) => s + c.gross, 0) || 1;
+        const list = d.categories.filter(c => this.catMatch(c));
+        const tq = list.reduce((s, c) => s + c.qty, 0) || 1, tg = list.reduce((s, c) => s + c.gross, 0) || 1;
         const counts = {};
-        for (const i of d.items) counts[i.category] = (counts[i.category] || 0) + 1;
-        const rows = d.categories.map(c => ({ ...c, menus: counts[c.category] || 0, qty_pct: Math.round(c.qty / tq * 10000) / 100, gross_pct: Math.round(c.gross / tg * 10000) / 100, margin: c.gross - c.cost, margin_pct: c.gross && c.cost ? Math.round((c.gross - c.cost) / c.gross * 1000) / 10 : null }));
+        for (const i of d.items) counts[this.catKey(i)] = (counts[this.catKey(i)] || 0) + 1;
+        const rows = list.map(c => ({ ...c, menus: counts[this.catKey(c)] || 0, qty_pct: Math.round(c.qty / tq * 10000) / 100, gross_pct: Math.round(c.gross / tg * 10000) / 100, margin: c.gross - c.cost, margin_pct: c.gross && c.cost ? Math.round((c.gross - c.cost) / c.gross * 1000) / 10 : null }));
         const cols = [
-            { label: 'Kategori', key: 'category' }, { label: 'Jumlah menu', key: 'menus', type: 'int', sum: true }, { label: 'Produk terjual', key: 'qty', type: 'int', sum: true }, { label: 'Produk (%)', key: 'qty_pct', type: 'pct', sum: true },
+            { label: 'Kategori', key: 'category' }, { label: 'Jumlah menu/judul', key: 'menus', type: 'int', sum: true }, { label: 'Produk terjual', key: 'qty', type: 'int', sum: true }, { label: 'Produk (%)', key: 'qty_pct', type: 'pct', sum: true },
             { label: 'Penjualan', key: 'gross', type: 'money', sum: true }, { label: 'Penjualan (%)', key: 'gross_pct', type: 'pct', sum: true },
             { label: 'HPP', key: 'cost', type: 'money', sum: true }, { label: 'Margin', key: 'margin', type: 'money', sum: true }, { label: 'Margin %', key: 'margin_pct', type: 'pct' }
         ];
-        body.innerHTML = this.kpis([['Jumlah kategori', rows.length], ['Total penjualan kategori', rp(tg === 1 && !d.categories.length ? 0 : tg)], ['Produk terjual', (tq === 1 && !d.categories.length ? 0 : tq).toLocaleString('id-ID')], ['Total HPP', rp(rows.reduce((s, c) => s + c.cost, 0))]]) +
-            BOChart.card('category', 'Chart kategori', 'r-chart', { height: 'h-72', kinds: false }) + this.table(cols, rows);
+        body.innerHTML = this.catSelect(d.categories) + this.kpis([['Jumlah kategori', rows.length], ['Total penjualan kategori', rp(tg === 1 && !list.length ? 0 : tg)], ['Produk terjual', (tq === 1 && !list.length ? 0 : tq).toLocaleString('id-ID')], ['Total HPP', rp(rows.reduce((s, c) => s + c.cost, 0))]]) +
+            BOChart.card('category', 'Chart kategori', 'r-chart', { height: 'h-72', kinds: false }) + '<div id="r-table"></div>';
+        this.sortTable($('#r-table'), 'categories', cols, rows, { label: 'Penjualan', dir: -1 });
+        $('#r-cat').onchange = e => { this.catFilter = e.target.value; this.load(); };
         const palette = ['#f97316', '#0ea5e9', '#22c55e', '#a855f7', '#e11d48', '#eab308', '#14b8a6', '#64748b', '#f43f5e', '#84cc16'];
         const draw = () => { if (this.chart) this.chart.destroy(); this.chart = new Chart($('#r-chart'), { type: 'doughnut', data: { labels: rows.map(r => r.category), datasets: [{ data: rows.map(r => r.gross), backgroundColor: rows.map((_, i) => palette[i % palette.length]) }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => ` ${c.label}: ${rp(c.raw)}` } } } } }); };
         BOChart.mount('category', {}, draw);
-        this.export = () => this.xlsx('penjualan-kategori', [{ name: 'Kategori', cols, rows }]);
+        this.export = () => this.xlsx('penjualan-kategori', [{ name: 'Kategori', cols, rows: this.sortRows(cols, rows, this.sorts.categories) }], [...(this.catFilter ? ['Filter kategori: ' + this.catText()] : []), this.sortNote('categories')]);
     },
 
     /** Daftar item per baris (Item Terjual & Item Dibatalkan) */

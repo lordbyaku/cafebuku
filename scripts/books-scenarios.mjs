@@ -181,6 +181,11 @@ await t('C1 satu bill buku + kafe: pajak/service per departemen, stok berkurang,
     for (const tk of mine) assert.ok(tk.items.every(i => !/Laut|Pulpen|Puisi/.test(i.name)), 'buku tidak masuk tiket dapur');
 });
 await t('C2 laporan departemen & konsinyasi tercatat dari bill gabungan', async () => {
+    const rep = await ok('GET', `/t/reports/items?outlet=${o1.id}`, null, U), byId = p => rep.items.find(x => x.product_id === p.id);
+    assert.equal(byId(pNovel).category, 'Fiksi', 'buku memakai kategori katalog, bukan "Lainnya"');
+    assert.equal(byId(pPena).category, 'Alat Tulis');
+    assert.equal(rep.items.find(x => x.menu_id === mLatte.id).dept, 'cafe');
+    assert.equal(rep.categories.reduce((n, c) => n + c.gross, 0), rep.items.reduce((n, i) => n + i.gross, 0));
     const d = await ok('GET', `/t/reports/departments?outlet=${o1.id}`, null, U);
     const sp = Money.split(mixed, mixed.totals);
     assert.equal(d.totals.book.total, sp.book.total);
