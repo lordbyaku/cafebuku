@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.6.0] — 2026-12-28
+### Laba-Rugi
+- **Bahan kafe terbuang** dan **selisih opname/penyesuaian** bahan menjadi beban Kafe. Opname pertama suatu bahan, atau yang pertama setelah fitur Bahan Baku Kafe dinyalakan lagi, hanya menetapkan stok awal sehingga HPP tidak dibebankan dua kali.
+- **Refund makanan**: bahan yang sudah terpakai tetap menjadi beban.
+- **Voucher promo** gratis menjadi potongan pendapatan. **Kompliment** keluar dari pendapatan; HPP dan pajaknya menjadi beban promosi. Refund membalik nilai yang sama persis.
+- **Buku titipan hilang/rusak** (opname, penyesuaian, kekurangan transfer) menjadi beban sebesar hak penitip, dan berbalik bila ditemukan lagi.
+- **Komisi channel** pindah ke bawah laba kotor sebagai beban penjualan (laba bersih tetap sama).
+- Berlaku untuk kejadian sejak versi ini; angka periode lama tidak diubah, kecuali letak komisi channel.
+
 ## [1.5.4] — 2026-12-28
 ### Laporan & keuangan
 - Item Terjual: kolom **Diretur** dan **Nilai retur** (juga di Excel). Qty dan Total di ringkasan sudah dikurangi retur, sehingga cocok dengan Rekap Produk bila penjualan dan returnya di periode yang sama.

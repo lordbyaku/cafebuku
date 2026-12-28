@@ -142,11 +142,12 @@ test('tampilan website: jadwal banner & teks halaman aman dari HTML', () => {
 test('migrasi supplier: departemen ditebak dari pemakaian lama', () => {
     const sql = new DatabaseSync(':memory:');
     sql.exec('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID');
-    for (const m of MIGRATIONS.slice(0, -1)) sql.exec(m);
+    const at = MIGRATIONS.findIndex(m => m.includes('ALTER TABLE suppliers ADD COLUMN dept'));
+    for (const m of MIGRATIONS.slice(0, at)) sql.exec(m);
     sql.exec(`INSERT INTO suppliers (id, name, kind) VALUES (1,'penerbit','regular'),(2,'kopi','regular'),(3,'dua','regular'),(4,'baru','regular'),(5,'titip','consign');
         INSERT INTO products (id, name, price, supplier_id, created_at, updated_at) VALUES (1,'a',1,1,0,0),(2,'b',1,3,0,0);
         INSERT INTO stock_moves (outlet_id, type, ref, items, created_at) VALUES (1,'purchase','supplier:2','[]',0),(1,'purchase','supplier:3','[]',0),(1,'transfer','to:4','[]',0);`);
-    sql.exec(MIGRATIONS.at(-1));
+    for (const m of MIGRATIONS.slice(at)) sql.exec(m);
     assert.deepEqual(sql.prepare('SELECT dept FROM suppliers ORDER BY id').all().map(r => r.dept), ['book', 'cafe', 'both', 'both', 'book']);
 });
 

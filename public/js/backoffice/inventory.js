@@ -51,7 +51,7 @@ BO.page('inventory', {
         const row = () => `<div class="grid grid-cols-12 gap-2 mv-row"><select class="input col-span-6" data-ing>${opts}</select><input type="number" step="any" min="0" class="input col-span-3" data-qty placeholder="${qtyLabel}">
             ${type === 'purchase' ? '<input type="number" step="any" min="0" class="input col-span-2 !px-2" data-cost placeholder="Rp/unit">' : '<span class="col-span-2 text-xs text-stone-400 self-center" data-cur></span>'}<button type="button" class="btn-light col-span-1 !px-0" data-del><i class="fas fa-xmark"></i></button></div>`;
         const fields = [
-            { type: 'html', html: `<div class="p-3 rounded-xl bg-stone-50 text-sm"><b>${MOVE_LABEL[type]}</b> · ${esc(BO.outletName(this.outlet()))}${type === 'opname' ? ' — masukkan jumlah stok hasil hitung fisik; selisih dicatat otomatis.' : ''}${type === 'purchase' ? ' — harga per satuan memperbarui harga rata-rata bahan.' : ''}</div>` }
+            { type: 'html', html: `<div class="p-3 rounded-xl bg-stone-50 text-sm"><b>${MOVE_LABEL[type]}</b> · ${esc(BO.outletName(this.outlet()))}${type === 'opname' ? ' — masukkan jumlah stok hasil hitung fisik; selisih dicatat otomatis dan masuk Laba-Rugi Kafe. Opname pertama suatu bahan (atau yang pertama setelah fitur ini dinyalakan lagi) hanya menetapkan stok awal, tidak mengubah laba.' : ''}${type === 'waste' ? ' — nilainya menjadi beban di Laba-Rugi Kafe. Makanan yang direfund jangan dicatat lagi di sini; bahannya sudah dibebankan otomatis.' : ''}${type === 'purchase' ? ' — harga per satuan memperbarui harga rata-rata bahan.' : ''}</div>` }
         ];
         if (type === 'transfer') fields.push({ name: 'to_outlet_id', label: 'Outlet tujuan', type: 'select', options: BO.outlets.filter(o => o.id !== this.outlet()).map(o => ({ value: o.id, label: o.name })) });
         if (type === 'purchase') fields.push({ name: 'supplier_id', label: 'Supplier (opsional)', type: 'select', options: [{ value: '', label: '-' }] });
@@ -70,8 +70,8 @@ BO.page('inventory', {
                     if (c && c.value !== '') it.cost = Number(c.value);
                     return it;
                 }).filter(Boolean);
-                await API.post('/t/stock/moves', { type, outlet_id: this.outlet(), to_outlet_id: Number(d.to_outlet_id) || undefined, supplier_id: Number(d.supplier_id) || undefined, items, note: d.note });
-                toast('Mutasi stok tersimpan', 'success');
+                const res = await API.post('/t/stock/moves', { type, outlet_id: this.outlet(), to_outlet_id: Number(d.to_outlet_id) || undefined, supplier_id: Number(d.supplier_id) || undefined, items, note: d.note });
+                toast(res.baseline ? `Mutasi stok tersimpan. ${res.baseline} bahan dicatat sebagai stok awal, tidak mengubah laba.` : 'Mutasi stok tersimpan', 'success');
                 this.load();
             }
         });

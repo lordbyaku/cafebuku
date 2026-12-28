@@ -6,6 +6,7 @@ import { requirePerm, requireOutlet, scopeOutlets, actorName, requireFeature, me
 import { getOutlet, audit, settings } from './master.js';
 import { range } from './reports.js';
 import { SCHEMES } from './consign.js';
+import { entryTotals } from './pnl-entries.js';
 
 const now = () => Date.now();
 const uid = () => crypto.randomUUID();
@@ -30,7 +31,9 @@ function deptTotals(t, r) {
  * Laba-rugi per departemen. Pendapatan = penjualan neto (+ service kafe), tanpa pajak. HPP: buku = HPP rata-rata (beli putus)
  * + hak supplier (konsinyasi); kafe = HPP resep. Komisi channel & pembulatan dibagi menurut porsi total. Selisih stok
  * Harga termasuk pajak: pajak di dalam harga dikeluarkan dari pendapatan. DP hangus & voucher berbayar yang dibatalkan = pendapatan lain-lain buku.
- * (opname/penyesuaian) = beban buku. Biaya bersama dialokasikan menurut porsi pendapatan.
+ * (opname/penyesuaian) = beban departemennya.
+ * Voucher promo & Kompliment mengurangi pendapatan; HPP bagian Kompliment, bahan terbuang, bahan terpakai pada refund dan buku titipan
+ * hilang = beban tersendiri (pnl-entries.js). Komisi channel = beban penjualan, di bawah laba kotor. Biaya bersama dialokasikan menurut porsi pendapatan.
  */
 export function pnl(t, r) {
     const d = deptTotals(t, r);
@@ -45,9 +48,12 @@ export function pnl(t, r) {
     // Voucher promo diterbitkan gratis, jadi pembatalannya bukan pendapatan
     const other = Number(t.db.val(`SELECT COALESCE(SUM(m.amount), 0) FROM deposit_moves m LEFT JOIN gift_cards g ON m.kind = 'gift' AND g.code = m.ref
         WHERE m.outlet_id IN (${r.ph}) AND m.business_date BETWEEN ? AND ? AND (m.type = 'forfeit' OR (m.type = 'void' AND g.kind = 'gift'))`, ...r.ids, r.from, r.to)) || 0;
+    const en = entryTotals(t, r), E = (k, kind) => en[k][kind] || 0;
     const rev = { book: d.book.net - taxIn.book, cafe: d.cafe.net + d.cafe.service - taxIn.cafe };
-    const revTotal = rev.book + rev.cafe;
-    const share = k => (revTotal > 0 ? rev[k] / revTotal : (k === 'book' ? 0.5 : 0.5));
+    for (const k of ['book', 'cafe']) rev[k] -= E(k, 'promo') + E(k, 'comp_rev');
+    const pos = k => Math.max(0, rev[k]); // porsi alokasi tidak boleh minus
+    const revTotal = pos('book') + pos('cafe');
+    const share = k => (revTotal > 0 ? pos(k) / revTotal : (k === 'book' ? 0.5 : 0.5));
     const totalAll = d.book.total + d.cafe.total;
     const tshare = k => (totalAll > 0 ? d[k].total / totalAll : 0);
     const out = {};
@@ -60,20 +66,23 @@ export function pnl(t, r) {
         const expenses = {};
         for (const e of [...own, ...shared]) expenses[e.category] = (expenses[e.category] || 0) + e.amount;
         const opex = Object.values(expenses).reduce((s, v) => s + v, 0);
-        const cogs = k === 'book' ? d.book.cost : d.cafe.cost;
-        const stockLoss = k === 'book' ? -shrink : 0; // nilai negatif opname = kehilangan
+        const cogs = d[k].cost - E(k, 'comp_cost') - E(k, 'comp_consign');
+        const consignCogs = k === 'book' ? d.book.consign_share - E(k, 'comp_consign') : 0;
+        const promoCost = E(k, 'comp_cost') + E(k, 'comp_consign') + E(k, 'comp_tax');
+        const waste = E(k, 'waste'), refundCost = E(k, 'refund_cost'), consignLoss = E(k, 'consign_loss');
+        const stockLoss = k === 'book' ? -shrink : E(k, 'stock_diff'); // nilai negatif opname = kehilangan
         const revenue = rev[k] + rounding;
-        const gross = revenue - cogs - commission;
+        const gross = revenue - cogs;
         const otherIncome = k === 'book' ? other : 0;
         out[k] = {
-            sales_gross: d[k].gross, discount: d[k].discount, net: d[k].net, service: d[k].service, tax_included: taxIn[k], rounding, revenue, tax: d[k].tax,
-            cogs, cogs_owned: k === 'book' ? d.book.cost - d.book.consign_share : d.cafe.cost, consign_share: k === 'book' ? d.book.consign_share : 0, consign_sales: k === 'book' ? d.book.consign_sales : 0,
+            sales_gross: d[k].gross, discount: d[k].discount, net: d[k].net, service: d[k].service, tax_included: taxIn[k], promo: E(k, 'promo'), compliment: E(k, 'comp_rev'), rounding, revenue, tax: d[k].tax,
+            cogs, cogs_owned: cogs - consignCogs, consign_cogs: consignCogs, consign_share: k === 'book' ? d.book.consign_share : 0, consign_sales: k === 'book' ? d.book.consign_sales : 0,
             commission, gross_profit: gross, gross_margin: revenue ? Math.round(gross / revenue * 1000) / 10 : 0,
-            stock_loss: stockLoss, other_income: otherIncome, expenses, own_expenses: own.reduce((s, e) => s + e.amount, 0), shared_expenses: shared.reduce((s, e) => s + e.amount, 0), opex,
-            net_profit: gross - stockLoss + otherIncome - opex, refund_total: d[k].refund_total, trx: d[k].trx, qty: d[k].qty
+            promo_cost: promoCost, stock_loss: stockLoss, waste, refund_cost: refundCost, consign_loss: consignLoss, other_income: otherIncome, expenses, own_expenses: own.reduce((s, e) => s + e.amount, 0), shared_expenses: shared.reduce((s, e) => s + e.amount, 0), opex,
+            net_profit: gross - commission - promoCost - stockLoss - waste - refundCost - consignLoss + otherIncome - opex, refund_total: d[k].refund_total, trx: d[k].trx, qty: d[k].qty
         };
     }
-    out.total = Object.fromEntries(['revenue', 'tax', 'cogs', 'commission', 'gross_profit', 'stock_loss', 'other_income', 'opex', 'net_profit'].map(c => [c, out.book[c] + out.cafe[c]]));
+    out.total = Object.fromEntries(['revenue', 'tax', 'cogs', 'commission', 'gross_profit', 'promo_cost', 'stock_loss', 'waste', 'refund_cost', 'consign_loss', 'other_income', 'opex', 'net_profit'].map(c => [c, out.book[c] + out.cafe[c]]));
     out.shared_alloc_pct = Math.round(share('book') * 1000) / 10;
     return out;
 }

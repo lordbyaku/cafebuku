@@ -706,6 +706,24 @@ export const MIGRATIONS = [
     ALTER TABLE suppliers ADD COLUMN dept TEXT NOT NULL DEFAULT 'both';
     UPDATE suppliers SET dept = 'book' WHERE kind <> 'regular' OR id IN (SELECT supplier_id FROM products WHERE supplier_id IS NOT NULL UNION SELECT supplier_id FROM stock_docs WHERE supplier_id IS NOT NULL);
     UPDATE suppliers SET dept = CASE dept WHEN 'book' THEN 'both' ELSE 'cafe' END WHERE id IN (SELECT CAST(substr(ref, 10) AS INTEGER) FROM stock_moves WHERE ref LIKE 'supplier:%');
+    `,
+    // v1.6.0 — catatan khusus Laba-Rugi (lihat pnl-entries.js) & waktu opname terakhir per bahan (penentu stok awal)
+    `
+    CREATE TABLE IF NOT EXISTS pnl_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        outlet_id INTEGER NOT NULL,
+        business_date TEXT NOT NULL,
+        dept TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        product_id INTEGER,
+        qty INTEGER NOT NULL DEFAULT 0,
+        ref TEXT,
+        created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_pnl_date ON pnl_entries(business_date, outlet_id);
+    CREATE INDEX IF NOT EXISTS idx_pnl_product ON pnl_entries(product_id, outlet_id) WHERE product_id IS NOT NULL;
+    ALTER TABLE stock ADD COLUMN counted_at INTEGER;
     `
 ];
 

@@ -385,6 +385,7 @@ export function applyFeatures(t, full) {
     const after = features(t);
     if (before.inventory && !after.inventory) t.db.setMeta('inventory_paused_at', now());
     if (!before.inventory && after.inventory) {
+        t.db.setMeta('inventory_resumed_at', now()); // opname pertama sesudah ini = penyesuaian stok awal, bukan laba/rugi
         const from = t.db.getMeta('inventory_paused_at');
         if (from) {
             const prev = t.db.getMeta('inventory_gap');

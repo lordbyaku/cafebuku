@@ -1,6 +1,7 @@
 import { bad, notFound, readJson, json } from '../lib/http.js';
 import { requirePerm, requireOutlet, actorName, parseJson, requireFeature } from './base.js';
 import { getOutlet, audit } from './master.js';
+import { addEntry, outletToday } from './pnl-entries.js';
 
 const now = () => Date.now();
 const TYPES = ['purchase', 'waste', 'opname', 'transfer', 'adjust'];
@@ -73,13 +74,18 @@ export function registerInventory(router) {
         const note = String(body.note || '').slice(0, 200);
         const by = actorName(a);
         const result = [];
+        // Opname pertama suatu bahan (atau yang pertama setelah fitur dinyalakan lagi) hanya menetapkan stok awal: selama fitur mati
+        // HPP tetap dibebankan tetapi stok tidak terpotong, jadi selisihnya tidak boleh dibebankan lagi.
+        const resumed = Math.max(Number(t.db.getMeta('inventory_resumed_at', 0)) || 0, Number((t.db.getMeta('inventory_gap') || {}).to) || 0);
+        let loss = 0, baseline = 0;
         t.ctx.storage.transactionSync(() => {
             const lines = [];
             let totalCost = 0;
             for (const it of items) {
                 const ing = ings[Number(it.ingredient_id)];
                 if (!ing) throw notFound('Bahan tidak ditemukan');
-                const cur = t.db.val('SELECT qty FROM stock WHERE outlet_id = ? AND ingredient_id = ?', outletId, ing.id) || 0;
+                const st = t.db.one('SELECT qty, counted_at FROM stock WHERE outlet_id = ? AND ingredient_id = ?', outletId, ing.id) || { qty: 0, counted_at: null };
+                const cur = st.qty;
                 let delta;
                 if (type === 'opname') {
                     const actual = Number(it.actual);
@@ -100,19 +106,26 @@ export function registerInventory(router) {
                         totalCost += delta * unitCost;
                     }
                 } else totalCost += Math.abs(delta) * ing.cost;
-                if (delta !== 0) addStock(t, outletId, ing.id, delta);
+                if (delta !== 0 || type === 'opname') addStock(t, outletId, ing.id, delta);
+                if (type === 'waste') loss += -delta * ing.cost;
+                else if (type === 'opname' || type === 'adjust') {
+                    if (st.counted_at && st.counted_at >= resumed) loss += -delta * ing.cost;
+                    else if (type === 'opname') baseline++;
+                }
+                if (type === 'opname') t.db.exec('UPDATE stock SET counted_at = ? WHERE outlet_id = ? AND ingredient_id = ?', now(), outletId, ing.id);
                 if (type === 'transfer') addStock(t, toOutlet, ing.id, -delta);
                 lines.push({ ingredient_id: ing.id, qty: Math.round(delta * 1000) / 1000, before: cur, cost: it.cost !== undefined ? Number(it.cost) : undefined });
             }
             const ref = type === 'purchase' && body.supplier_id ? 'supplier:' + Number(body.supplier_id) : type === 'transfer' ? 'to:' + toOutlet : null;
             const mv = t.db.insert('stock_moves', { outlet_id: outletId, type, ref, items: JSON.stringify(lines), note, total_cost: Math.round(totalCost), by_name: by, created_at: now() });
             result.push(mv);
+            addEntry(t, { outlet_id: outletId, business_date: outletToday(t, outletId), dept: 'cafe', kind: type === 'waste' ? 'waste' : 'stock_diff', amount: loss, ref: 'mutasi:' + mv.id });
             if (type === 'transfer') {
                 t.db.insert('stock_moves', { outlet_id: toOutlet, type: 'transfer_in', ref: 'from:' + outletId, items: JSON.stringify(lines.map(l => ({ ingredient_id: l.ingredient_id, qty: -l.qty }))), note, total_cost: Math.round(totalCost), by_name: by, created_at: now() });
             }
             if (type === 'opname' || type === 'waste' || type === 'adjust') audit(t, outletId, 'stock_' + type, String(mv.id), a, { items: lines.length, value: Math.round(totalCost) });
         });
-        return json({ move: parseJson(result[0], ['items']) }, 201);
+        return json({ move: parseJson(result[0], ['items']), loss: Math.round(loss), baseline }, 201);
     });
 
     // HPP & margin per menu

@@ -8,6 +8,7 @@ import { parseJson, requireOutlet, requirePerm, can, licenseWritable, actorName,
 import { getOutlet, channels, paymentMethods, settings, audit, verifyStaffPin, activePromos, menuData } from './master.js';
 import { openApprovalProof } from './approval.js';
 import { redeemDeposits, restoreDeposits, shiftDeposits } from './deposits.js';
+import { entriesOnPaid, entriesOnRefund } from './pnl-entries.js';
 import { attentionFor } from './attention.js';
 import { retailCtx, priceProduct, checkStockOnPay, retailOnPaid, retailOnRefund, reverseConsign, returnPart, moveStock } from './retail-core.js';
 
@@ -387,6 +388,7 @@ function onPaid(t, o, a, events) {
     o.consign_share = consign.consign_share || 0;
     o.consign_sales = consign.consign_sales || 0;
     addSales(t, o, 1, null, costByItem, consign);
+    entriesOnPaid(t, o, costByItem);
     if (feat.inventory) deductStock(t, o, byIng, a);
     if (o.customer_id && feat.marketing) {
         const loy = settings(t).loyalty;
@@ -675,6 +677,7 @@ export function applyOrderOp(t, a, op, approval, events) {
         if (next.web_id) t.db.exec("UPDATE web_orders SET status = 'refunded', cancel_reason = ?, updated_at = ? WHERE id = ?", String(next.refund_reason || '').replace(/^Web: /, ''), now(), next.web_id);
         restoreDeposits(t, a, next);
         addSales(t, next, -1, today, costByItem, { consign_sales: next.consign_sales || 0, consign_share: next.consign_share || 0 });
+        entriesOnRefund(t, next, costByItem);
         audit(t, outletId, 'refund', next.order_no, a, { reason: next.refund_reason, total: next.totals.total + (next.rounding || 0), approved_by: approval ? approval.name : null, approval_offline: approval && approval.offline ? true : undefined });
     }
     if (type === 'order.print_bill' && next.bill_printed_at && order.bill_printed_at) audit(t, outletId, 'reprint_bill', next.order_no, a, null, ctx.at);

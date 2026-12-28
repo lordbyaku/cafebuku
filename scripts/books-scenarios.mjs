@@ -699,7 +699,117 @@ await t('K2 akuntansi: Item Terjual setelah retur = Rekap Produk; pajak di dalam
     const b1 = await pnl();
     assert.equal(b1.book.other_income - b0.book.other_income, 25000 + 30000);
     assert.equal(b1.total.net_profit - b0.total.net_profit, 55000);
-    assert.equal(b1.book.net_profit, b1.book.revenue - b1.book.cogs - b1.book.commission - b1.book.stock_loss + b1.book.other_income - b1.book.opex);
+    assert.equal(b1.book.net_profit, b1.book.revenue - b1.book.cogs - b1.book.commission - b1.book.promo_cost - b1.book.stock_loss - b1.book.consign_loss + b1.book.other_income - b1.book.opex);
+});
+await t('K3 laba tidak dobel: bahan kafe (nyala-mati-nyala), refund, voucher promo, kompliment, buku titipan hilang', async () => {
+    const day = (await ok('GET', `/t/reports/departments?outlet=${o1.id}`, null, U)).to;
+    const pnl = async () => {
+        const p = await ok('GET', `/t/reports/pnl?outlet=${o1.id}&from=${day}&to=${day}`, null, U);
+        for (const k of ['book', 'cafe']) {
+            const x = p[k];
+            assert.equal(x.gross_profit, x.revenue - x.cogs);
+            assert.equal(x.cogs, x.cogs_owned + x.consign_cogs);
+            assert.equal(x.net_profit, x.gross_profit - x.commission - x.promo_cost - x.stock_loss - x.waste - x.refund_cost - x.consign_loss + x.other_income - x.opex, 'susunan laba ' + k);
+        }
+        assert.equal(p.total.net_profit, p.book.net_profit + p.cafe.net_profit);
+        return p;
+    };
+    let last = await pnl();
+    /** Laba total harus berubah persis sebesar n sejak pemeriksaan terakhir. */
+    const delta = async (n, label) => { const p = await pnl(); assert.equal(p.total.net_profit - last.total.net_profit, n, label); const prev = last; last = p; return [p, prev]; };
+    const feat = async on => ok('PUT', `/admin/tenants/${tid}/features`, { features: { ...(await ok('GET', '/t/meta', null, U)).features, inventory: on } }, A);
+    await ok('PATCH', `/t/outlets/${o1.id}`, { service_rate: 0, tax_rate: 0, retail_tax_rate: 0, tax_inclusive: false, cash_rounding: 0 }, U);
+    await feat(true);
+    const biji = (await ok('POST', '/t/ingredients', { name: 'Biji Uji', unit: 'gr', cost: 100 }, U)).item;
+    const kopi = (await ok('POST', '/t/menus', { name: 'Kopi Uji', price: 20000, category_id: catDrink.id, recipe: [{ ingredient_id: biji.id, qty: 20 }] }, U)).item; // HPP 2.000
+    const mv = (type, x) => ok('POST', '/t/stock/moves', { outlet_id: o1.id, type, items: [{ ingredient_id: biji.id, ...x }] }, U);
+    const qty = async () => (await ok('GET', `/t/stock?outlet=${o1.id}`, null, U)).items.find(i => i.id === biji.id).qty;
+    let n = 0;
+    const jual = async (items, pays, channel = 'take_away') => {
+        const id = randomUUID();
+        expectOk(await one(K1, op('order.open', id, { id, order_no: 'K3-' + (++n), channel })));
+        const o = expectOk(await one(K1, op('order.add_items', id, { items: items.map(([x, q]) => ({ id: randomUUID(), ...(x.isbn !== undefined || x.ownership ? { product_id: x.id } : { menu_id: x.id }), name: x.name, price: x.price, qty: q })) }))).order;
+        return expectOk(await one(K1, op('order.pay', id, { payments: pays(o.totals.total), shift_id: sh1b }))).order;
+    };
+    const qris = v => [{ method: 'qris', amount: v }];
+    const refund = async o => expectOk(await one(K1, op('order.refund', o.id, { reason: 'uji', ...APV })));
+
+    // --- fitur nyala
+    await mv('purchase', { qty: 1000, cost: 100 });
+    await delta(0, 'pembelian bukan beban');
+    let r = await mv('opname', { actual: 900 });
+    assert.equal(r.baseline, 1); await delta(0, 'opname pertama = stok awal');
+    r = await mv('opname', { actual: 890 });
+    assert.equal(r.baseline, 0); await delta(-1000, 'opname kedua: kurang 10 gr');
+    await mv('opname', { actual: 895 }); await delta(500, 'selisih lebih membalik sebagian');
+    await mv('waste', { qty: 5 }); await delta(-500, 'bahan terbuang');
+    await mv('opname', { actual: 890 }); await delta(0, 'waste tidak dibebankan lagi oleh opname');
+    let o = await jual([[kopi, 1]], qris);
+    await delta(18000, 'penjualan'); assert.equal(await qty(), 870);
+    await refund(o);
+    let [p, prev] = await delta(-20000, 'refund: uang kembali, bahan tetap beban');
+    assert.equal(p.cafe.refund_cost - prev.cafe.refund_cost, 2000); assert.equal(await qty(), 870);
+    await mv('opname', { actual: 870 }); await delta(0, 'bahan refund tidak dibebankan lagi oleh opname');
+
+    // --- fitur mati: laporan tetap, HPP tetap, stok diam
+    await feat(false);
+    [p, prev] = await delta(0, 'mematikan fitur tidak mengubah laba');
+    assert.equal(p.cafe.waste, prev.cafe.waste); assert.equal(p.cafe.stock_loss, prev.cafe.stock_loss);
+    assert.equal((await call('POST', '/t/stock/moves', { outlet_id: o1.id, type: 'waste', items: [{ ingredient_id: biji.id, qty: 1 }] }, U)).status, 403);
+    await jual([[kopi, 3]], qris); await delta(3 * 18000, 'penjualan saat mati');
+    o = await jual([[kopi, 1]], qris); await delta(18000);
+    await refund(o); await delta(-20000, 'refund saat mati');
+    // --- nyala lagi: 4 porsi (80 gr) terpakai tanpa memotong stok
+    await feat(true);
+    assert.equal(await qty(), 870);
+    await delta(0, 'menyalakan fitur tidak mengubah laba');
+    r = await mv('opname', { actual: 790 });
+    assert.equal(r.baseline, 1); await delta(0, 'HPP saat fitur mati tidak dibebankan dua kali');
+    await ok('POST', '/t/stock/gap/dismiss', {}, U);
+    await mv('opname', { actual: 780 }); await delta(-1000, 'opname berikutnya kembali normal');
+
+    // --- voucher promo & kompliment
+    const promo = (await ok('POST', '/t/gift-cards', { kind: 'promo', amount: 15000, outlet_id: o1.id }, U)).items[0];
+    await delta(0, 'menerbitkan promo belum mengubah laba');
+    const before = last;
+    o = await jual([[kopi, 1]], v => [{ method: 'voucher', amount: 15000, ref: promo.code }, { method: 'qris', amount: v - 15000 }]);
+    [p, prev] = await delta(5000 - 2000, 'pendapatan hanya uang yang diterima');
+    assert.equal(p.cafe.promo - prev.cafe.promo, 15000);
+    await refund(o); [p] = await delta(-5000, 'refund promo');
+    assert.equal(p.cafe.promo, before.cafe.promo, 'potongan promo dibalik persis');
+    const gift = (await ok('POST', '/t/gift-cards', { kind: 'gift', amount: 20000, method: 'qris', outlet_id: o1.id }, U)).items[0];
+    await jual([[kopi, 1]], v => [{ method: 'voucher', amount: v, ref: gift.code }]);
+    await delta(18000, 'voucher berbayar tetap penjualan penuh');
+    // campuran buku titipan + kafe, dibayar kompliment separuh
+    const penitip = (await ok('POST', '/t/suppliers', { name: 'Penitip K3', kind: 'consign', consign_scheme: 'percent_revenue', consign_value: 70 }, U)).item;
+    const titip = await prod({ name: 'Titipan K3', category_id: pc('Fiksi').id, price: 60000, ownership: 'consign', supplier_id: penitip.id });
+    await ok('POST', '/t/stock-docs/grn', { outlet_id: o1.id, supplier_id: penitip.id, ownership: 'consign', items: [{ product_id: titip.id, qty: 10 }] }, U);
+    o = await jual([[titip, 1], [kopi, 1]], v => [{ method: 'compliment', amount: v / 2 }, { method: 'qris', amount: v / 2 }]);
+    [p, prev] = await delta(40000 - 42000 - 2000, 'kompliment: uang diterima dikurangi semua HPP');
+    assert.equal(p.total.revenue - prev.total.revenue, 40000);
+    assert.equal(p.total.promo_cost - prev.total.promo_cost, 22000);
+    assert.equal(p.book.consign_share - prev.book.consign_share, 42000, 'hutang ke penitip tetap penuh');
+    await refund(o);
+    [p] = await delta(-40000 + 42000, 'refund kompliment: bahan kafe tetap beban');
+    assert.equal(p.total.promo_cost, prev.total.promo_cost); assert.equal(p.total.compliment, prev.total.compliment);
+
+    // --- buku titipan hilang
+    const adj = q => ok('POST', '/t/stock-docs/adjust', { outlet_id: o1.id, reason: 'Hilang', items: [{ product_id: titip.id, qty: q }] }, U);
+    await adj(-2); [p, prev] = await delta(-84000, 'hak penitip 2 buku');
+    assert.equal(p.book.stock_loss, prev.book.stock_loss, 'tidak dihitung juga sebagai selisih stok');
+    await adj(1); await delta(42000, 'satu ditemukan lagi');
+    await adj(5); await delta(42000, 'kelebihan di luar kerugian tercatat bukan laba');
+    await adj(3); await delta(0, 'tambahan titipan bukan laba');
+
+    // --- komisi channel di bawah laba kotor
+    o = await jual([[kopi, 1]], qris, 'gofood');
+    [p, prev] = [await pnl(), last];
+    assert.ok(p.total.commission > prev.total.commission);
+    assert.equal(p.total.gross_profit - prev.total.gross_profit, o.totals.total - 2000);
+    // fitur dimatikan di akhir: seluruh angka tetap
+    await feat(false);
+    assert.deepEqual((await pnl()).total, p.total);
+    await feat(true);
 });
 await t('A5 admin menambah & mengubah usaha (tenant); data antar-usaha terpisah; pemilik tidak bisa', async () => {
     assert.equal((await call('POST', '/admin/tenants', { business_name: 'X', owner_name: 'Y', email: `y+${stamp}@contoh.id` }, U)).status, 403);

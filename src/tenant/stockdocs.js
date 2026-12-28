@@ -5,6 +5,7 @@ import { businessDate, addDays } from '../lib/time.js';
 import { parseJson, requirePerm, requireOutlet, scopeOutlets, actorName, outletInScope, requireFeature } from './base.js';
 import { getOutlet, audit } from './master.js';
 import { freeQty, heldNote, moveStock, receiveCost, productsByIds, stockByIds, checkSupplierKind } from './retail-core.js';
+import { consignStockDiff } from './pnl-entries.js';
 
 const now = () => Date.now();
 const uid = () => crypto.randomUUID();
@@ -12,6 +13,9 @@ const PREFIX = { po: 'PO', grn: 'TB', preturn: 'RS', transfer: 'TF', opname: 'SO
 const docNo = (t, type) => `${PREFIX[type]}-${String(t.db.counter('doc_' + type)).padStart(5, '0')}`;
 const TYPES = Object.keys(PREFIX);
 export const ADJUST_REASONS = ['Rusak', 'Hilang', 'Sampel/promosi', 'Pemakaian sendiri', 'Koreksi data', 'Lainnya'];
+
+/** Peta penitip untuk menghitung hak penitip atas buku titipan yang hilang/rusak (kosong bila tidak ada titipan). */
+const consignors = (t, products) => new Map([...products.values()].some(p => p.ownership === 'consign') ? t.db.all('SELECT * FROM suppliers').map(s => [s.id, s]) : []);
 
 const loadDoc = (t, id) => {
     const d = t.db.one('SELECT * FROM stock_docs WHERE id = ?', String(id));
@@ -362,6 +366,7 @@ export function registerStockDocs(router) {
         const short = [];
         const prods = productsByIds(t, d.items.map(l => l.product_id));
         let shortValue = 0;
+        const owners = consignors(t, prods);
         t.ctx.storage.transactionSync(() => {
             for (const l of d.items) {
                 const q = got.has(l.product_id) ? got.get(l.product_id) : l.qty;
@@ -373,6 +378,7 @@ export function registerStockDocs(router) {
                     const cost = pr && pr.ownership === 'owned' ? Math.round(pr.cost) : 0;
                     short.push({ product_id: l.product_id, name: l.name, sent: l.qty, received: q, cost, ownership: pr ? pr.ownership : 'owned' });
                     shortValue += (l.qty - q) * cost;
+                    consignStockDiff(t, { outlet_id: d.outlet_id, product: pr, supplier: pr && owners.get(pr.supplier_id), diff: q - l.qty, ref: d.doc_no });
                 }
             }
             d.status = 'received';
@@ -448,12 +454,14 @@ export function registerStockDocs(router) {
         let plus = 0, minus = 0, valuePlus = 0, valueMinus = 0;
         t.ctx.storage.transactionSync(() => {
             const stock = stockByIds(t, d.outlet_id, d.items.map(i => i.product_id));
+            const owners = consignors(t, products);
             for (const i of d.items) {
                 i.system = (stock.get(i.product_id) || { qty: 0 }).qty;
                 i.diff = i.counted - i.system;
                 const pr = products.get(i.product_id);
                 i.cost = pr && pr.ownership === 'owned' ? Math.round(pr.cost) : 0;
                 if (i.diff) moveStock(t, { outlet_id: d.outlet_id, product_id: i.product_id, qty: i.diff, type: 'opname', unit_cost: i.cost, ref: d.doc_no, doc_id: d.id, by: actorName(a) });
+                consignStockDiff(t, { outlet_id: d.outlet_id, product: pr, supplier: pr && owners.get(pr.supplier_id), diff: i.diff, ref: d.doc_no });
                 if (i.diff > 0) { plus += i.diff; valuePlus += i.diff * i.cost; } else { minus -= i.diff; valueMinus -= i.diff * i.cost; }
             }
             d.status = 'posted';
@@ -485,7 +493,12 @@ export function registerStockDocs(router) {
         t.ctx.storage.transactionSync(() => {
             for (const l of items) { const pr = products.get(l.product_id); l.cost = pr.ownership === 'owned' ? Math.round(pr.cost) : 0; }
             d = insertDoc(t, a, { type: 'adjust', status: 'posted', outlet_id: outletId, items, total: items.reduce((s, l) => s + l.qty * l.cost, 0), note: reason.slice(0, 300) });
-            for (const l of items) moveStock(t, { outlet_id: outletId, product_id: l.product_id, qty: l.qty, type: 'adjust', unit_cost: l.cost, ref: d.doc_no, doc_id: d.id, by: actorName(a), note: reason });
+            const owners = consignors(t, products);
+            for (const l of items) {
+                moveStock(t, { outlet_id: outletId, product_id: l.product_id, qty: l.qty, type: 'adjust', unit_cost: l.cost, ref: d.doc_no, doc_id: d.id, by: actorName(a), note: reason });
+                const pr = products.get(l.product_id);
+                consignStockDiff(t, { outlet_id: outletId, product: pr, supplier: owners.get(pr.supplier_id), diff: l.qty, ref: d.doc_no });
+            }
         });
         audit(t, outletId, 'stock_adjust', d.doc_no, a, { reason, lines: items.length, value: d.total });
         return json({ item: d }, 201);

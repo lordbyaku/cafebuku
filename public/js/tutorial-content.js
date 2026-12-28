@@ -994,6 +994,22 @@
                     <li>Retur mengurangi laporan di <b>hari retur</b>. Di Item Terjual, retur tampil di baris penjualan asalnya, jadi angkanya bisa berbeda dari Rekap Produk bila penjualan dan retur jatuh di periode yang berbeda.</li></ul>`
                 },
                 {
+                    title: 'Beban yang dicatat otomatis', html: `
+                    ${where('Back Office → Keuangan Departemen → Laba-Rugi')}
+                    ${table(['Baris', 'Asalnya'], [
+                        ['Potongan voucher promo', 'Voucher promo gratis yang dipakai bayar mengurangi pendapatan. Voucher yang dibeli pelanggan tetap penjualan penuh'],
+                        ['Kompliment & Beban promosi', 'Bagian yang dibayar Kompliment keluar dari pendapatan. HPP dan pajaknya pindah ke beban promosi; hak penitip tetap terhutang'],
+                        ['Bahan terbuang', 'Mutasi Waste di Bahan Baku Kafe'],
+                        ['Selisih stok', 'Hasil opname dan penyesuaian, buku maupun bahan kafe'],
+                        ['Bahan terpakai pada refund', 'Makanan yang direfund: uang kembali, tetapi bahannya sudah terpakai. Jangan dicatat lagi sebagai Waste'],
+                        ['Buku titipan hilang/rusak', 'Sebesar hak penitip. Bila sudah tampil di sini, pembayaran ganti rugi ke penitip jangan dicatat lagi di Biaya Operasional'],
+                        ['Komisi channel', 'Beban penjualan, dihitung setelah laba kotor']
+                    ])}
+                    <p><b>Opname pertama</b> suatu bahan kafe, dan yang pertama setelah fitur Bahan Baku Kafe dinyalakan lagi, hanya menetapkan stok awal dan tidak mengubah laba.</p>
+                    <p><b>Saat fitur itu mati</b>, HPP menu yang punya resep tetap dihitung. Jangan mencatat belanja bahan yang sama di Biaya Operasional, karena akan terhitung dua kali.</p>
+                    <p>Pencatatan ini berlaku untuk transaksi sejak v1.6.0. Angka periode sebelumnya tidak diubah.</p>`
+                },
+                {
                     title: 'Laporan Buku', html: `
                     ${where('Back Office → Laporan Buku')}
                     ${table(['Laporan', 'Kegunaan'], [
@@ -1028,8 +1044,8 @@
                     ${where('Back Office → Bahan Baku Kafe → Stok (pilih outlet di header)')}
                     ${table(['Tombol', 'Fungsi'], [
                         ['<b>Pembelian</b>', 'Stok masuk dari supplier; isi harga per satuan → harga rata-rata bahan diperbarui otomatis'],
-                        ['<b>Opname</b>', 'Isi stok hasil hitung fisik; selisih dicatat otomatis. Bahan yang sudah dipilih tidak muncul lagi di baris lain'],
-                        ['<b>Waste</b>', 'Bahan rusak/terbuang'],
+                        ['<b>Opname</b>', 'Isi stok hasil hitung fisik; selisih masuk Laba-Rugi Kafe (opname pertama hanya stok awal). Bahan yang sudah dipilih tidak muncul lagi di baris lain'],
+                        ['<b>Waste</b>', 'Bahan rusak/terbuang; menjadi beban di Laba-Rugi Kafe'],
                         ['<b>Transfer</b>', 'Kirim bahan ke outlet lain (stok berkurang di asal, bertambah di tujuan)']
                     ])}
                     <p>Semua mutasi tercatat di tab <b>Riwayat Mutasi</b> (90 hari) dan bisa diekspor ke Excel.</p>
