@@ -174,6 +174,12 @@ export function registerReports(router) {
             for (const o of orders) for (const it of o.items) if (it.product_id) ids.add(Number(it.product_id));
             if (ids.size) for (const x of t.db.all('SELECT p.id, p.category_id, pc.name FROM products p LEFT JOIN product_categories pc ON pc.id = p.category_id WHERE p.id IN (SELECT value FROM json_each(?))', JSON.stringify([...ids]))) bookCat.set(x.id, x);
         }
+        // Retur sebagian per item: jumlah & nilai dengan basis yang sama seperti Rekap Produk (sebelum diskon bill)
+        const returnsOf = (o, it) => {
+            let qty = 0, amount = 0;
+            for (const r of o.returns || []) for (const l of r.items) if (l.item_id === it.id) { qty += l.qty; amount += Math.round(Money.lineNet(it) * l.qty / it.qty); }
+            return { qty, amount };
+        };
         const rows = [];
         for (const o of orders) {
             for (const it of o.items) {
@@ -189,6 +195,7 @@ export function registerReports(router) {
                 const k = kt.get(String(it.id).split(':v')[0]) || null;
                 const prep = k && k.done ? Math.round((k.done - k.created) / 6000) / 10 : null;
                 const tgt = target(k ? k.station : it.station);
+                const ret = st === 'paid' ? returnsOf(o, it) : { qty: 0, amount: 0 };
                 rows.push({
                     order_id: o.id, order_no: o.order_no, outlet_id: o.outlet_id, business_date: o.business_date, channel: o.channel,
                     table_name: o.table_name || '', customer_name: o.customer_name || '', staff: staff[it.added_by || o.staff_id] || '',
@@ -197,7 +204,7 @@ export function registerReports(router) {
                     name: it.name, dept: d, category: d === 'book' ? (bc && bc.name) || 'Tanpa kategori' : cats[it.category_id] || (it.bundle ? 'Paket Promo' : 'Lainnya'), station: (k && k.station) || it.station || '',
                     mods: it.bundle ? 'Isi: ' + it.bundle.map(c => (c.qty > 1 ? c.qty + '× ' : '') + c.name).join(', ') : (it.mods || []).map(m => m.name).join(', '), note: it.note || '',
                     price: it.price, base_price: it.base_price, qty: it.qty, discount: it.discount || 0,
-                    subtotal: it.price * it.qty, total: Money.lineNet(it), status: st,
+                    subtotal: it.price * it.qty, returned_qty: ret.qty, returned_amount: ret.amount, total: Money.lineNet(it) - ret.amount, status: st,
                     void_reason: it.void_reason || (st === 'order_void' ? o.void_reason || '' : ''), void_by: it.void_by ? staff[it.void_by] || '' : (st === 'order_void' && o.void_by ? staff[o.void_by] || '' : '')
                 });
             }
@@ -205,7 +212,7 @@ export function registerReports(router) {
         rows.sort((x, y) => (y.ordered_at || 0) - (x.ordered_at || 0));
         const timed = rows.filter(x => x.prep_min !== null);
         const summary = {
-            lines: rows.length, qty: rows.reduce((s, x) => s + x.qty, 0), total: rows.filter(x => x.status === 'paid').reduce((s, x) => s + x.total, 0),
+            lines: rows.length, qty: rows.reduce((s, x) => s + x.qty - x.returned_qty, 0), returned: rows.reduce((s, x) => s + x.returned_qty, 0), total: rows.filter(x => x.status === 'paid').reduce((s, x) => s + x.total, 0),
             timed: timed.length, late: timed.filter(x => x.late).length, avg_prep: timed.length ? Math.round(timed.reduce((s, x) => s + x.prep_min, 0) / timed.length * 10) / 10 : null
         };
         const all = qp('all') === '1', page = Math.max(1, Number(qp('page')) || 1), per = 100;

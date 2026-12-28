@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.4] — 2026-12-28
+### Laporan & keuangan
+- Item Terjual: kolom **Diretur** dan **Nilai retur** (juga di Excel). Qty dan Total di ringkasan sudah dikurangi retur, sehingga cocok dengan Rekap Produk bila penjualan dan returnya di periode yang sama.
+- Perbaikan Laba-Rugi: untuk outlet dengan harga **sudah termasuk pajak**, pajaknya tidak lagi ikut dihitung sebagai pendapatan (berlaku juga untuk data lama).
+- Perbaikan Laba-Rugi: **DP hangus** dan voucher berbayar yang dibatalkan kini masuk sebagai **Pendapatan lain-lain** Buku. Pembatalan voucher promo tidak dihitung.
+
 ## [1.5.3] — 2026-12-28
 ### Laporan
 - Grup **Menu** menjadi **Produk**, Rekap Menu menjadi **Rekap Produk**, karena isinya kafe dan buku.

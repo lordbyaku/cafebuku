@@ -656,6 +656,51 @@ await t('K1 audit: voucher tidak bisa dicairkan lewat retur, stok tidak minus le
     // menu Konsinyasi tetap ada selama buku titipan masih di rak
     if (stNet > 0) assert.ok((await ok('GET', '/t/meta', null, U)).pending.consign > 0);
 });
+await t('K2 akuntansi: Item Terjual setelah retur = Rekap Produk; pajak di dalam harga & DP hangus benar di Laba-Rugi', async () => {
+    const day = (await ok('GET', `/t/reports/departments?outlet=${o1.id}`, null, U)).to;
+    const q = `outlet=${o1.id}&from=${day}&to=${day}`;
+    const pnl = (o = o1) => ok('GET', `/t/reports/pnl?outlet=${o.id}&from=${day}&to=${day}`, null, U);
+    const same = async () => {
+        const rep = await ok('GET', `/t/reports/items?${q}`, null, U), ln = await ok('GET', `/t/reports/item-lines?${q}&all=1&status=sold`, null, U);
+        const paid = ln.items.filter(x => x.status === 'paid');
+        assert.equal(paid.reduce((s, x) => s + x.qty - x.returned_qty, 0), rep.items.reduce((s, x) => s + x.qty, 0), 'jumlah');
+        assert.equal(paid.reduce((s, x) => s + x.total, 0), rep.items.reduce((s, x) => s + x.gross, 0), 'nilai');
+        assert.ok(ln.summary.returned > 0);
+    };
+    await same();
+    const p0 = await pnl();
+    assert.equal(p0.book.tax_included + p0.cafe.tax_included, 0, 'pajak di luar harga');
+    // harga sudah termasuk pajak: 28.000 + PBJT 10% di dalamnya, service 0
+    await ok('PATCH', `/t/outlets/${o1.id}`, { tax_inclusive: true, service_rate: 0 }, U);
+    const id = randomUUID();
+    expectOk(await one(K1, op('order.open', id, { id, order_no: 'U-INC', channel: 'take_away' })));
+    const o = expectOk(await one(K1, op('order.add_items', id, { items: [{ id: randomUUID(), menu_id: mLatte.id, name: 'L', price: 28000, qty: 1 }, { id: randomUUID(), product_id: pPena.id, name: 'x', price: 1, qty: 3 }] }))).order;
+    assert.equal(o.totals.total, 52000);
+    const pena = o.items.find(i => i.product_id === pPena.id);
+    expectOk(await one(K1, op('order.pay', id, { payments: [{ method: 'qris', amount: 52000 }], shift_id: sh1b })));
+    const p1 = await pnl();
+    const txC = Math.round(28000 * 10 / 110), txB = Math.round(24000 * 11 / 111);
+    assert.equal(p1.cafe.tax_included, txC); assert.equal(p1.book.tax_included, txB);
+    assert.equal(p1.total.revenue - p0.total.revenue, 52000 - txC - txB, 'pendapatan tanpa pajak');
+    expectOk(await one(K1, op('order.return', id, { return_id: 'RETI' + Date.now(), items: [{ item_id: pena.id, qty: 3 }], reason: 'uji', method: 'qris', ...APV })));
+    const p2 = await pnl();
+    assert.equal(p2.book.tax_included, 0, 'retur membalik pajak di dalam harga');
+    assert.equal(p2.book.net_profit + p2.cafe.net_profit, p2.total.net_profit);
+    await same();
+    await ok('PATCH', `/t/outlets/${o1.id}`, { tax_inclusive: false, service_rate: 5 }, U);
+    // DP hangus = pendapatan lain-lain; voucher berbayar batal ikut, voucher promo batal tidak
+    const b0 = await pnl();
+    const pre2 = (await ok('POST', '/t/preorders', { customer_name: 'DP Hangus', phone: '1', items: [{ title: 'Z', qty: 1, price: 90000 }], deposit: 40000, method: 'qris', outlet_id: o1.id }, U)).item;
+    assert.equal((await pnl()).total.net_profit, b0.total.net_profit, 'DP diterima belum pendapatan');
+    await ok('POST', `/t/preorders/${pre2.id}/cancel`, { mode: 'refund', amount: 15000, method: 'qris', reason: 'uji' }, U);
+    const gc = (await ok('POST', '/t/gift-cards', { kind: 'gift', amount: 30000, method: 'qris', outlet_id: o1.id }, U)).items[0];
+    const pr = (await ok('POST', '/t/gift-cards', { kind: 'promo', amount: 20000, outlet_id: o1.id }, U)).items[0];
+    for (const g of [gc, pr]) await ok('POST', `/t/gift-cards/${g.code}/void`, { reason: 'uji' }, U);
+    const b1 = await pnl();
+    assert.equal(b1.book.other_income - b0.book.other_income, 25000 + 30000);
+    assert.equal(b1.total.net_profit - b0.total.net_profit, 55000);
+    assert.equal(b1.book.net_profit, b1.book.revenue - b1.book.cogs - b1.book.commission - b1.book.stock_loss + b1.book.other_income - b1.book.opex);
+});
 await t('A5 admin menambah & mengubah usaha (tenant); data antar-usaha terpisah; pemilik tidak bisa', async () => {
     assert.equal((await call('POST', '/admin/tenants', { business_name: 'X', owner_name: 'Y', email: `y+${stamp}@contoh.id` }, U)).status, 403);
     const c = await ok('POST', '/admin/tenants', { business_name: 'Usaha Kedua', owner_name: 'Budi', email: `budi+${stamp}@contoh.id`, outlet_name: 'Pusat', has_books: true, has_cafe: false }, A);

@@ -293,7 +293,7 @@
                         ['Penjualan → Pajak & Service', 'DPP, service, PBJT per hari atau per bulan', 'Lapor pajak daerah'],
                         ['Produk → Rekap Produk', 'Qty terjual, penjualan, HPP, margin per menu dan judul buku. <b>Klik judul kolom</b> untuk mengurutkan; pilih <b>Kategori</b> untuk menampilkan satu kategori saja. Total dan Excel mengikuti saringan', 'Menu & buku terlaris'],
                         ['Produk → Kategori', 'Jumlah produk, produk terjual (%), penjualan (%), HPP, margin per kategori + grafik. Bisa diurutkan dan disaring; persentase dihitung dari kategori yang tampil', 'Kontribusi kategori'],
-                        ['Produk → Item Terjual', 'Setiap item per order: waktu pesan, selesai dapur, <b>durasi</b>, terlambat/tidak, channel, varian, catatan, harga, qty, diskon', 'Detail penjualan & kecepatan dapur'],
+                        ['Produk → Item Terjual', 'Setiap item per order: waktu pesan, selesai dapur, <b>durasi</b>, terlambat/tidak, channel, varian, catatan, harga, qty, diretur, diskon. Total sudah dikurangi retur', 'Detail penjualan & kecepatan dapur'],
                         ['Produk → Item Dibatalkan', 'Item void & order batal: alasan, siapa, sudah ke dapur atau belum', 'Anti-fraud & bahan terbuang'],
                         ['Produk → Modifier & Varian', 'Topping/level/ukuran yang dipilih + pendapatan tambahan', 'Upselling & stok topping'],
                         ['Produk → Menu Tidak Terjual', 'Menu aktif yang tidak laku + kapan terakhir terjual', 'Merampingkan menu'],
@@ -989,7 +989,9 @@
                     <ul><li>Setiap bill dipecah per item ke departemen Buku atau Kafe; diskon bill & pembulatan dibagi proporsional.</li>
                     <li>HPP Buku = HPP rata-rata (beli putus) + hak supplier (titipan). HPP Kafe = resep.</li>
                     <li><b>Biaya Operasional</b>: catat per departemen, atau <b>Bersama</b> (sewa, listrik) — dibagi otomatis menurut porsi pendapatan.</li>
-                    <li>Pajak yang dipungut ditampilkan terpisah dan tidak dihitung sebagai pendapatan.</li></ul>`
+                    <li>Pajak yang dipungut ditampilkan terpisah dan tidak dihitung sebagai pendapatan. Bila harga sudah termasuk pajak, pajaknya dikeluarkan di baris <b>Pajak di dalam harga</b>.</li>
+                    <li><b>Pendapatan lain-lain</b>: DP pre-order yang hangus dan voucher berbayar yang dibatalkan tanpa pengembalian uang.</li>
+                    <li>Retur mengurangi laporan di <b>hari retur</b>. Di Item Terjual, retur tampil di baris penjualan asalnya, jadi angkanya bisa berbeda dari Rekap Produk bila penjualan dan retur jatuh di periode yang berbeda.</li></ul>`
                 },
                 {
                     title: 'Laporan Buku', html: `

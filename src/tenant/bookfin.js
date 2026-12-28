@@ -29,6 +29,7 @@ function deptTotals(t, r) {
 /**
  * Laba-rugi per departemen. Pendapatan = penjualan neto (+ service kafe), tanpa pajak. HPP: buku = HPP rata-rata (beli putus)
  * + hak supplier (konsinyasi); kafe = HPP resep. Komisi channel & pembulatan dibagi menurut porsi total. Selisih stok
+ * Harga termasuk pajak: pajak di dalam harga dikeluarkan dari pendapatan. DP hangus & voucher berbayar yang dibatalkan = pendapatan lain-lain buku.
  * (opname/penyesuaian) = beban buku. Biaya bersama dialokasikan menurut porsi pendapatan.
  */
 export function pnl(t, r) {
@@ -38,7 +39,13 @@ export function pnl(t, r) {
     // selisih stok buku: opname, penyesuaian & kekurangan transfer (nilai HPP) — tanggal dari waktu posting (WIB)
     const fromMs = Date.parse(r.from + 'T00:00:00+07:00'), toMs = Date.parse(r.to + 'T00:00:00+07:00') + 86400000;
     const shrink = Number(t.db.val(`SELECT COALESCE(SUM(total), 0) FROM stock_docs WHERE ((type IN ('opname','adjust') AND status = 'posted') OR (type = 'transfer' AND status = 'received')) AND outlet_id IN (${r.ph}) AND updated_at >= ? AND updated_at < ?`, ...r.ids, fromMs, toMs)) || 0;
-    const rev = { book: d.book.net, cafe: d.cafe.net + d.cafe.service };
+    // Pajak yang sudah termasuk harga = selisih (neto + service + pajak + pembulatan) terhadap total yang dibayar; nol bila pajak ditambahkan di luar harga
+    const inc = k => d[k].net + d[k].service + d[k].tax + d[k].rounding - d[k].total;
+    const taxIn = { book: inc('book'), cafe: inc('cafe') };
+    // Voucher promo diterbitkan gratis, jadi pembatalannya bukan pendapatan
+    const other = Number(t.db.val(`SELECT COALESCE(SUM(m.amount), 0) FROM deposit_moves m LEFT JOIN gift_cards g ON m.kind = 'gift' AND g.code = m.ref
+        WHERE m.outlet_id IN (${r.ph}) AND m.business_date BETWEEN ? AND ? AND (m.type = 'forfeit' OR (m.type = 'void' AND g.kind = 'gift'))`, ...r.ids, r.from, r.to)) || 0;
+    const rev = { book: d.book.net - taxIn.book, cafe: d.cafe.net + d.cafe.service - taxIn.cafe };
     const revTotal = rev.book + rev.cafe;
     const share = k => (revTotal > 0 ? rev[k] / revTotal : (k === 'book' ? 0.5 : 0.5));
     const totalAll = d.book.total + d.cafe.total;
@@ -57,15 +64,16 @@ export function pnl(t, r) {
         const stockLoss = k === 'book' ? -shrink : 0; // nilai negatif opname = kehilangan
         const revenue = rev[k] + rounding;
         const gross = revenue - cogs - commission;
+        const otherIncome = k === 'book' ? other : 0;
         out[k] = {
-            sales_gross: d[k].gross, discount: d[k].discount, net: d[k].net, service: d[k].service, rounding, revenue, tax: d[k].tax,
+            sales_gross: d[k].gross, discount: d[k].discount, net: d[k].net, service: d[k].service, tax_included: taxIn[k], rounding, revenue, tax: d[k].tax,
             cogs, cogs_owned: k === 'book' ? d.book.cost - d.book.consign_share : d.cafe.cost, consign_share: k === 'book' ? d.book.consign_share : 0, consign_sales: k === 'book' ? d.book.consign_sales : 0,
             commission, gross_profit: gross, gross_margin: revenue ? Math.round(gross / revenue * 1000) / 10 : 0,
-            stock_loss: stockLoss, expenses, own_expenses: own.reduce((s, e) => s + e.amount, 0), shared_expenses: shared.reduce((s, e) => s + e.amount, 0), opex,
-            net_profit: gross - stockLoss - opex, refund_total: d[k].refund_total, trx: d[k].trx, qty: d[k].qty
+            stock_loss: stockLoss, other_income: otherIncome, expenses, own_expenses: own.reduce((s, e) => s + e.amount, 0), shared_expenses: shared.reduce((s, e) => s + e.amount, 0), opex,
+            net_profit: gross - stockLoss + otherIncome - opex, refund_total: d[k].refund_total, trx: d[k].trx, qty: d[k].qty
         };
     }
-    out.total = Object.fromEntries(['revenue', 'tax', 'cogs', 'commission', 'gross_profit', 'stock_loss', 'opex', 'net_profit'].map(c => [c, out.book[c] + out.cafe[c]]));
+    out.total = Object.fromEntries(['revenue', 'tax', 'cogs', 'commission', 'gross_profit', 'stock_loss', 'other_income', 'opex', 'net_profit'].map(c => [c, out.book[c] + out.cafe[c]]));
     out.shared_alloc_pct = Math.round(share('book') * 1000) / 10;
     return out;
 }
